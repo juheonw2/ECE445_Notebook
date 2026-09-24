@@ -34,4 +34,4 @@ For this session, the objective was to figure out the ToF sensor(VL53L5CX) - Pro
 - Pull-up Resistors - 2.2k (SDA, SCL)
 - Pull-up Resistor - 10k (BOOTN to 3.3V)
 - Pull up Resistor - 10k (RSTN to 3.3V)
-- Direct wiring - CLKSEL0 to GND
+- Direct wiring - CLKSEL0 to 3.3V
