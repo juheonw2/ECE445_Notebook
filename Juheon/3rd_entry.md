@@ -14,6 +14,11 @@ For this session, the objective was to figure out the ToF sensor(VL53L5CX) - Pro
 - INT - interrupt connect to esp32 GPIO (47k pull up to 3.3V)
 - LPn - Connect to GPIO or 3.3V with 47k pull up
 - I2C_RST - GND via 47k pull down
+- Decoupling Caps - 0.1uF and 4.7uF (AVDD to GND)
+- Decoupling Cap - 0.1uF (IOVDD to GND)
+- Pull up resistor - 47k (INT to 3.3V)
+- Pull up resistor - 2.2k (SDA, SCL)
+- Ferrite Bead - ~100 ohms at 100MHz (series with AVDD)
 
 ## BNO086
 - VDD - 3.3V rail
