@@ -23,4 +23,4 @@ For this session, the objective was to figure out the ToF sensor(VL53L5CX) - Pro
 - SA0 - GND or 3.3V depending on the address
 - INT - ESP32 GPIO
 - RSTN - ESP32 GPIO
-- BOOTN → 10kΩ pull-up to 3.3V, and ideally also wired to a spare ESP32 GPIO so you can trigger DFU in software rather than needing rework.
+- BOOTN → 10kΩ pull-up to 3.3V, also wired to a spare ESP32 GPIO so it can trigger DFU in software
