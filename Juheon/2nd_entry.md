@@ -6,7 +6,7 @@
 At the current stage, we estimate the PCB to be 100mm x 100m or at the minimum 80mm x 80mm. Both fits well with the plastic box casing they already have at the machine shop. The PCB needs 4 places for screw on each side
 of the corner. The screw placements will have to be 0.25 inches away from each end of the PCB.
 
-![PCB Dimension](dimension.png)
+![PCB Dimension](pcb_dimension.png)
 
 - In addition, the machine shop suggested using a speaker instead of a motor, or to use both to give feedback to the user. Even a dime sized coin motor can get to big to mount on a cane which has a very narrow grip, 
 and having 2 coin motors for each direction can definitely make the grip too wide for the user to comfortably grip. We are thinking more towards the speaker approach now, since that seems the most intuitive for the user,
