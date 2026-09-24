@@ -29,3 +29,9 @@ For this session, the objective was to figure out the ToF sensor(VL53L5CX) - Pro
 - INT - ESP32 GPIO
 - RSTN - ESP32 GPIO
 - BOOTN → 10kΩ pull-up to 3.3V, also wired to a spare ESP32 GPIO so it can trigger DFU in software
+- Regulator Cap - 0.1uF (CAP to GND)
+- Decoupling Caps - 0.1uF (VDD, VDDIO)
+- Pull-up Resistors - 2.2k (SDA, SCL)
+- Pull-up Resistor - 10k (BOOTN to 3.3V)
+- Pull up Resistor - 10k (RSTN to 3.3V)
+- Direct wiring - CLKSEL0 to GND
