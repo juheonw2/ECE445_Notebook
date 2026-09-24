@@ -1,1 +1,11 @@
+# Septmeber 18th, 2026
+**Author** Juheon Woo
+
+## Objective
+Come up with detailed goals regarding the project, including parts being used, specific success criteria, and methods to be implemented in the project.
+
+## Work that was done
+Created generalized block diagrams that explain the overall flow of the device made in the project. The block diagram explains the workflow between the power & motor subsystem, processor subsystem, and the IMU and sensor 
+subsystem.
+
 
