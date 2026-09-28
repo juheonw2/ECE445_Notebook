@@ -1,0 +1,83 @@
+ERC report (2026-09-28T09:23:58-0500, Encoding UTF8)
+
+***** Sheet /
+[multiple_net_names]: Both I2C1_SCL and I2C1_SDA are attached to the same items; I2C1_SCL will be used in the netlist
+    ; warning
+    @(1600 mils, 2150 mils): Global Label 'I2C1_SCL'
+    @(1600 mils, 1900 mils): Global Label 'I2C1_SDA'
+[global_label_dangling]: Global label not connected anywhere else in the schematic
+    ; warning
+    @(11050 mils, 3600 mils): Global Label 'VBAT'
+[no_connect_connected]: Pin with 'no connection' type is connected
+    ; warning
+    @(5850 mils, 4150 mils): Symbol U9 Hidden pin 7 [RESV_NC, Unconnected, Line]
+    @(5850 mils, 4150 mils): Symbol U9 Hidden pin 12 [RESV_NC, Unconnected, Line]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'BNO086'
+    ; warning
+    @(7050 mils, 3550 mils): Symbol U9 [BNO086]
+[lib_symbol_issues]: The current configuration does not include the symbol library 'VL53L5CXV0GC_1'
+    ; warning
+    @(5050 mils, 6350 mils): Symbol U8 [VL53L5CXV0GC_1]
+
+***** Sheet /Sensor_IMU/
+[power_pin_not_driven]: Input Power pin not driven by any Output Power pins
+    ; error
+    @(5750 mils, 5650 mils): Symbol U8 Pin A4 [IOVDD, Power input, Line]
+[multiple_net_names]: Both +3V3_SENS and AVDD are attached to the same items; +3V3_SENS will be used in the netlist
+    ; warning
+    @(6850 mils, 5800 mils): Global Label '+3V3_SENS'
+    @(5750 mils, 5750 mils): Symbol U8 Hidden pin B7 [AVDD, Power input, Line]
+[similar_labels]: Labels are similar (lower/upper case difference only)
+    ; warning
+    @(6500 mils, 5650 mils): Global Label '+3V3_SENS'
+    @(1600 mils, 1300 mils): Global Label '+3v3_SENS'
+[similar_labels]: Labels are similar (lower/upper case difference only)
+    ; warning
+    @(8350 mils, 2300 mils): Global Label '+3V3_SENS'
+    @(1600 mils, 1300 mils): Global Label '+3v3_SENS'
+[power_pin_not_driven]: Input Power pin not driven by any Output Power pins
+    ; error
+    @(5750 mils, 6750 mils): Symbol U8 Pin C2 [RSVD6, Power input, Line]
+[similar_labels]: Labels are similar (lower/upper case difference only)
+    ; warning
+    @(6850 mils, 5800 mils): Global Label '+3V3_SENS'
+    @(1600 mils, 1300 mils): Global Label '+3v3_SENS'
+[pin_not_connected]: Pin not connected
+    ; error
+    @(8700 mils, 6450 mils): Symbol U10 Pin 15 [IO3, Bidirectional, Line]
+[pin_not_connected]: Pin not connected
+    ; error
+    @(8700 mils, 7650 mils): Symbol U10 Pin 8 [IO15, Bidirectional, Line]
+[pin_not_connected]: Pin not connected
+    ; error
+    @(8700 mils, 7750 mils): Symbol U10 Pin 9 [IO16, Bidirectional, Line]
+[pin_not_connected]: Pin not connected
+    ; error
+    @(9900 mils, 7050 mils): Symbol U10 Pin 32 [IO39, Bidirectional, Line]
+[pin_not_connected]: Pin not connected
+    ; error
+    @(9900 mils, 7150 mils): Symbol U10 Pin 33 [IO40, Bidirectional, Line]
+[pin_not_connected]: Pin not connected
+    ; error
+    @(9900 mils, 7250 mils): Symbol U10 Pin 34 [IO41, Bidirectional, Line]
+[pin_to_pin]: Pins of type Unspecified and Power input are connected
+    ; warning
+    @(11150 mils, 5150 mils): Symbol U11 Pin 17 [PAD, Unspecified, Line]
+    @(11150 mils, 5150 mils): Symbol #PWR075 Pin 1 [Power input, Line]
+[pin_not_connected]: Pin not connected
+    ; error
+    @(9900 mils, 7350 mils): Symbol U10 Pin 35 [IO42, Bidirectional, Line]
+[pin_not_connected]: Pin not connected
+    ; error
+    @(9900 mils, 7450 mils): Symbol U10 Pin 26 [IO45, Bidirectional, Line]
+[pin_not_connected]: Pin not connected
+    ; error
+    @(9900 mils, 7550 mils): Symbol U10 Pin 16 [IO46, Bidirectional, Line]
+[pin_not_connected]: Pin not connected
+    ; error
+    @(9900 mils, 7650 mils): Symbol U10 Pin 24 [IO47, Bidirectional, Line]
+[pin_not_connected]: Pin not connected
+    ; error
+    @(9900 mils, 7750 mils): Symbol U10 Pin 25 [IO48, Bidirectional, Line]
+
+ ** ERC messages: 23  Errors 13  Warnings 10
