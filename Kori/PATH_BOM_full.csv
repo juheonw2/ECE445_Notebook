@@ -1,0 +1,75 @@
+Source sheet,Ref,Value,Package,Function,MPN (from schematic),Full footprint
+Powersub,C1,10uF,0805,Capacitor,,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder
+Powersub,C2,0.1uF,0603,Capacitor,,Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder
+Powersub,C3,0.1uF,0603,Capacitor,,Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder
+Powersub,C4,22uF,1206,Capacitor,,Capacitor_SMD:C_1206_3216Metric_Pad1.33x1.80mm_HandSolder
+Powersub,C5,0.1uF,0603,Capacitor,,Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder
+Powersub,C6,0.1uF,0603,Capacitor,,Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder
+Powersub,C7,0.1uF,0603,Capacitor,,Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder
+Powersub,C8,0.1uF,0603,Capacitor,,Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder
+Powersub,C9,4.7uF,0603,Capacitor,,Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder
+Powersub,C10,10uF,0805,Capacitor,,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder
+Powersub,C11,0.1uF,0603,Capacitor,,Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder
+Powersub,C12,10uF,0805,Capacitor,,Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder
+Powersub,C13,0.1uF,0603,Capacitor,,Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder
+Powersub,C14,4.7uF,0603,Capacitor,,Capacitor_SMD:C_0603_1608Metric_Pad1.08x0.95mm_HandSolder
+Powersub,D1,SS14FL,SODFL3617X108N,Schottky diode (motor flyback),SS14FL,ECE445:SODFL3617X108N
+Powersub,D2,LED,0603,Status LED,,LED_SMD:LED_0603_1608Metric_Pad1.05x0.95mm_HandSolder
+Powersub,FB1,FerriteBead,0603,Ferrite bead,,Inductor_SMD:L_0603_1608Metric_Pad1.05x0.95mm_HandSolder
+Powersub,J1,Conn_01x02_Socket,JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal,2-pin connector,,Connector_JST:JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal
+Powersub,J2,Conn_01x02_Socket,PinSocket_1x02_P2.54mm_Vertical,2-pin connector,,Connector_PinSocket_2.54mm:PinSocket_1x02_P2.54mm_Vertical
+Powersub,J3,USB4085-GF-A,GCT_USB4085-GF-A_REVA,USB-C receptacle,USB4085-GF-A,ECE445:GCT_USB4085-GF-A_REVA
+Powersub,J4,PWR_SW,PinSocket_1x02_P2.54mm_Vertical,Power-switch header,,Connector_PinSocket_2.54mm:PinSocket_1x02_P2.54mm_Vertical
+Powersub,Q1,AO3400A,SOT-23,N-ch MOSFET (motor drive),AO3400A,Package_TO_SOT_SMD:SOT-23
+Powersub,R1,100,0603,Resistor,,Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder
+Powersub,R4,1k,0805,Resistor,,Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder
+Powersub,R5,100,0603,Resistor,,Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder
+Powersub,R6,10k,0603,Resistor,,Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder
+Powersub,R7,CRM1206-FX-R200ELF,RESC3116X65N,0.2 ohm current-sense resistor,CRM1206-FX-R200ELF,ECE445:RESC3116X65N
+Powersub,R8,5100,0805,Resistor,,Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder
+Powersub,R9,5100,0805,Resistor,,Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder
+Powersub,R10,10k,0603,Resistor,,Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder
+Powersub,R11,10k,0603,Resistor,,Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder
+Powersub,R12,100k,0805,Resistor,,Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder
+Powersub,R13,2000,0603,Resistor,,Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder
+Powersub,R14,1000,0603,Resistor,,Resistor_SMD:R_0603_1608Metric_Pad0.98x0.95mm_HandSolder
+Powersub,U1,DW01A,SOT-23-6,Battery protection IC,DW01A,Package_TO_SOT_SMD:SOT-23-6
+Powersub,U2,8205A,SOT95P285X140-6N,Dual MOSFET (battery protection),8205A,ECE445:SOT95P285X140-6N
+Powersub,U3,MAX17048G_T10,SON50P200X200X80-9N,Battery fuel gauge,MAX17048G_T10,ECE445:SON50P200X200X80-9N
+Powersub,U4,INA181A2IDBVR,SOT95P280X145-6N,Current-sense amplifier,INA181A2IDBVR,ECE445:SOT95P280X145-6N
+Powersub,U5,USBLC6-2SC6,SOT-23-6,USB ESD protection,USBLC6-2SC6,Package_TO_SOT_SMD:SOT-23-6
+Powersub,U6,AP2112K-3.3TRG1,SOT95P285X140-5N,3.3V LDO regulator,AP2112K-3.3TRG1,ECE445:SOT95P285X140-5N
+Powersub,U7,MCP73831T-2ACI_OT,SOT95P280X145-5N,Li-Po charge controller,MCP73831T-2ACI_OT,ECE445:SOT95P280X145-5N
+Sensor_IMU,C1,4.7uF,(not set),Capacitor,,
+Sensor_IMU,C2,0.1uF,(not set),Capacitor,,
+Sensor_IMU,C3,0.1uF,(not set),Capacitor,,
+Sensor_IMU,C4,0.1uF,(not set),Capacitor,,
+Sensor_IMU,C5,0.1uF,(not set),Capacitor,,
+Sensor_IMU,C6,1uF,(not set),Capacitor,,
+Sensor_IMU,C7,22uF,(not set),Capacitor,,
+Sensor_IMU,C8,0.1uF,(not set),Capacitor,,
+Sensor_IMU,C9,0.1uF,(not set),Capacitor,,
+Sensor_IMU,C10,0.1uF,(not set),Capacitor,,
+Sensor_IMU,C11,10uF,(not set),Capacitor,,
+Sensor_IMU,J1,Conn_01x02_Socket,(not set),2-pin connector,,
+Sensor_IMU,J2,USB_C_Receptacle_USB2.0_16P,(not set),USB-C receptacle (generic symbol),,
+Sensor_IMU,R1,47000,(not set),Resistor,,
+Sensor_IMU,R2,47000,(not set),Resistor,,
+Sensor_IMU,R3,47000,(not set),Resistor,,
+Sensor_IMU,R4,47000,(not set),Resistor,,
+Sensor_IMU,R5,2200,(not set),Resistor,,
+Sensor_IMU,R6,2200,(not set),Resistor,,
+Sensor_IMU,R7,2200,(not set),Resistor,,
+Sensor_IMU,R8,2200,(not set),Resistor,,
+Sensor_IMU,R9,10000,(not set),Resistor,,
+Sensor_IMU,R10,2200,(not set),Resistor,,
+Sensor_IMU,R11,2200,(not set),Resistor,,
+Sensor_IMU,R12,10000,(not set),Resistor,,
+Sensor_IMU,R13,5100,(not set),Resistor,,
+Sensor_IMU,R14,5100,(not set),Resistor,,
+Sensor_IMU,SW1,SW_Push,(not set),Tactile pushbutton,,
+Sensor_IMU,SW2,SW_Push,(not set),Tactile pushbutton,,
+Sensor_IMU,U1,MAX98357AETE+T,TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm,I2S audio amplifier,MAX98357AETE+T,Package_DFN_QFN:TQFN-16-1EP_3x3mm_P0.5mm_EP1.23x1.23mm
+Sensor_IMU,U2,BNO086,IC_BNO086,9-axis IMU,BNO086,BNO086:IC_BNO086
+Sensor_IMU,U3,VL53L5CXV0GC_1,XDCR_VL53L5CXV0GC_1,Multizone ToF sensor,VL53L5CXV0GC_1,VL53L5CXV0GC_1:XDCR_VL53L5CXV0GC_1
+Sensor_IMU,U4,ESP32-S3-WROOM-1-N16,ESP32-S3-WROOM-1,MCU module (ESP32-S3),ESP32-S3-WROOM-1-N16,RF_Module:ESP32-S3-WROOM-1
