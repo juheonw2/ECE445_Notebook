@@ -63,7 +63,7 @@
           "min_clearance": 0.5,
           "min_island_area": 10.0,
           "min_thickness": 0.25,
-          "pad_connection": 1,
+          "pad_connection": 3,
           "remove_islands": 0,
           "thermal_relief_gap": 0.5,
           "thermal_relief_spoke_width": 0.5
@@ -76,7 +76,24 @@
           "width": 0.0
         }
       ],
-      "drc_exclusions": [],
+      "drc_exclusions": [
+        [
+          "silk_edge_clearance|127800000|50000000|e1e777c2-8797-4a05-a076-41f2dd92efd4|05ac7f79-f603-401b-adc7-b93326ad8b44",
+          ""
+        ],
+        [
+          "silk_edge_clearance|146200000|50000000|e1e777c2-8797-4a05-a076-41f2dd92efd4|7aed91e5-b72e-4f62-ae93-2d64a814dbc4",
+          ""
+        ],
+        [
+          "silk_edge_clearance|98000000|100095000|e1e777c2-8797-4a05-a076-41f2dd92efd4|08411a36-a323-464b-892f-aca485abada4",
+          ""
+        ],
+        [
+          "silk_edge_clearance|98000000|90905000|e1e777c2-8797-4a05-a076-41f2dd92efd4|157e39f6-023e-42e0-9429-923ce17d8446",
+          ""
+        ]
+      ],
       "meta": {
         "version": 2
       },
@@ -463,11 +480,14 @@
       "duplicate_sheet_names": "error",
       "endpoint_off_grid": "warning",
       "extra_units": "error",
+      "field_name_whitespace": "warning",
       "footprint_filter": "ignore",
       "footprint_link_issues": "warning",
       "four_way_junction": "ignore",
       "global_label_dangling": "warning",
+      "ground_pin_not_ground": "warning",
       "hier_label_mismatch": "error",
+      "isolated_pin_label": "warning",
       "label_dangling": "error",
       "label_multiple_wires": "warning",
       "lib_symbol_issues": "warning",
@@ -490,6 +510,7 @@
       "similar_power": "warning",
       "simulation_model_issue": "ignore",
       "single_global_label": "ignore",
+      "stacked_pin_name": "warning",
       "unannotated": "error",
       "unconnected_wire_endpoint": "warning",
       "undefined_netclass": "error",
@@ -582,7 +603,7 @@
       "gencad": "",
       "idf": "",
       "netlist": "",
-      "plot": "",
+      "plot": "Gerber/",
       "pos_files": "",
       "specctra_dsn": "",
       "step": "",
@@ -593,6 +614,10 @@
   },
   "schematic": {
     "annotate_start_num": 0,
+    "annotation": {
+      "method": 0,
+      "sort_order": 0
+    },
     "bom_export_filename": "${PROJECTNAME}.csv",
     "bom_fmt_presets": [],
     "bom_fmt_settings": {
@@ -810,6 +835,7 @@
       "default_line_thickness": 6.0,
       "default_text_size": 50.0,
       "field_names": [],
+      "hop_over_size_choice": 0,
       "intersheets_ref_own_page": false,
       "intersheets_ref_prefix": "",
       "intersheets_ref_short": false,
@@ -833,6 +859,7 @@
     "net_format_name": "",
     "page_layout_descr_file": "",
     "plot_directory": "",
+    "reuse_designators": true,
     "space_save_all_events": true,
     "spice_current_sheet_as_root": false,
     "spice_external_command": "spice \"%I\"",
@@ -846,14 +873,16 @@
       {
         "filename": "Powersub.kicad_sch",
         "name": "Powersub",
-        "uuid": "00000000-0000-0000-0000-000000000000"
+        "uuid": "d66c267a-2f3f-4599-ae43-e853c53a5108"
       }
-    ]
+    ],
+    "used_designators": "TP1-4,#PWR15,#PWR18",
+    "variants": []
   },
   "sheets": [
     [
       "d66c267a-2f3f-4599-ae43-e853c53a5108",
-      "Root"
+      "Powersub"
     ],
     [
       "e1006786-6859-46af-a4e7-7f72bfb215a9",
