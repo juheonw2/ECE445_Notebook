@@ -1,4 +1,4 @@
-# Septmeber 26th, 2026
+# Septmeber 26th/27th, 2026
 **Author** Juheon Woo
 
 ## Objective
