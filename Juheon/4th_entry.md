@@ -11,6 +11,8 @@ Create a schematic for the IMU, MCU, ToF sensor, and the amp (for the speaker)
 
 ![Schematic](Schematic.png)
 
+Below are the schematics from the datasheet that were referenced when creating this schematic
+
 ![ESP32-S3-WROOM-1](Processor_Screenshot.png)
 
 ![ToF Sensor](ToF_Screenshot.png)
