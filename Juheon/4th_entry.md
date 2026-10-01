@@ -18,3 +18,8 @@ Below are the schematics from the datasheet that were referenced when creating t
 ![ToF Sensor](ToF_Screenshot.png)
 
 ![IMU](IMU_Screenshot.png)
+
+## New parts
+- Speaker: CMS-30204-18L250
+- Amp: max98357aete+t
+- These parts add 75mA current usage to the total current usage. So the new total worst case battery usage becomes 80 + 40 + 10 + 5 + 75 + 75 = 279mA ~ 300mA. In the worst case, it the battery will be able to supply the system for about 5 hours.
