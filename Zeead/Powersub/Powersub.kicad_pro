@@ -603,7 +603,7 @@
       "gencad": "",
       "idf": "",
       "netlist": "",
-      "plot": "NewGerber/",
+      "plot": "FinalVersion/",
       "pos_files": "",
       "specctra_dsn": "",
       "step": "",
@@ -876,7 +876,7 @@
         "uuid": "d66c267a-2f3f-4599-ae43-e853c53a5108"
       }
     ],
-    "used_designators": "TP1-4,#PWR15,#PWR18",
+    "used_designators": "TP1-4,D3-4,#PWR15,#PWR18,#PWR54-55,#PWR60,R2-3",
     "variants": []
   },
   "sheets": [
