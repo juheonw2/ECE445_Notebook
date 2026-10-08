@@ -603,7 +603,7 @@
       "gencad": "",
       "idf": "",
       "netlist": "",
-      "plot": "Gerber/",
+      "plot": "NewGerber/",
       "pos_files": "",
       "specctra_dsn": "",
       "step": "",
