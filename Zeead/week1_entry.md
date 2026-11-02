@@ -37,7 +37,7 @@ I added an on/off switch. The board goes in a box with the switch on the outside
 I had swapped some values earlier to match what the eShop stocks, but I decided not to compromise on datasheet values. I only use a drawer part if it's the same value in a different package. So I changed C1 and C2 back to 4.7 µF, R3 back to 2.0k (500 mA charge), the DW01A VCC resistor back to 100 Ω, and the I2C pull-ups back to 4.7k.
 
 Then I built the haptic subsystem. We're down to one vibration motor now, paired with the speaker Juheon is handling.
-- J4 (motor connector) carries VBAT to the motor's + side. The motor's - side goes to the drain of an AO3400A N-MOSFET, used as a low-side switch.
+- J2 (motor connector) carries VBAT to the motor's + side. The motor's - side goes to the drain of an AO3400A N-MOSFET, used as a low-side switch.
 - An SS14FL Schottky sits across the motor as a flyback diode, with its cathode to VBAT.
 - PWM from the ESP32 drives the gate through 100 Ω, with a 10k pull-down so the motor stays off during boot and power-up.
 - The MOSFET source returns to ground through a 0.2 Ω sense resistor. An INA181A2 (gain 50) amplifies the voltage across it, and a 10k and 0.1 µF RC filter averages out the 20 kHz PWM before the signal reaches the ESP32 ADC.
@@ -84,3 +84,81 @@ I added four test points (VBAT, 3.3V, GND and ISNS_MOT) for our verification tes
 Finally, I exported the Gerbers and drill files and ran them through JLC's DFM check. The first run flagged a via touching a pad and a through-hole pad too close to an SMD pad, so I fixed both. Everything else it flags is expected, like mask bridging on fine-pitch parts, silkscreen clipped at vias (cosmetic), and the 0.6 mm USB-C shield slots. The final board is 75 × 65 mm, 2 layers.
 
 I then sent the compressed gerber files to the TA for pcb ordering.
+
+## 10/2/2026
+
+I wrote my sections of the design document, which were the power subsystem, the haptic subsystem, physical design, and the battery and current sense tolerance analysis. Writing them made me recheck a lot of numbers.
+
+- The VL53L5CX datasheet gives 313 mW while ranging at 3.3 V, which is about 95 mA typical and up to 130 mA, not the 40 mA we assumed in the proposal. I redid the power budget with the real numbers. Typical draw is now 214.5 mA and worst case is 373 mA.
+- The 20% PWM level from the proposal is only about 0.8 V at the motor, which won't start a coin ERM, and full duty on a 4.2 V cell would overdrive a 3 V motor. I changed the strength levels to target motor voltages (3.00, 2.55, 2.10 and 1.65 V) with D = V_target / V_BAT, plus a 30 ms kick at 3 V to get the motor spinning. The firmware does the fault check during that kick, since the duty and the signal are highest there.
+- The current reading works out to V = 10 Ω × D × I. With the resistor tolerance, the INA181 offset and gain error, and the ADC error, the worst case is about ±5.4 mA.
+
+We also decided to switch from a Li-Po pouch to an 18650 Li-ion cell. It's the same 3.7 V nominal and 4.2 V full charge, so nothing on the board changes. With 2500 mAh the runtime is about 11.1 hours typical and 5.7 hours worst case. The downside is charging takes 6 to 7 hours at our 500 mA, since the MCP73831 is linear and thermally limits.
+
+## 10/5/2026
+
+I prepped for the design review. I went back over every part I picked so I could explain why it was chosen over the alternatives, like the LDO vs the buck-boost, the DW01A vs the BQ29700, and a discrete motor driver vs a DRV2605. The high-level requirements also got updated to 2.5 m detection with low, medium and high zones, audio and haptic cues within 50 ms of each other, and a 4-hour runtime, which we still clear with the 18650.
+
+## 10/8/2026
+
+I did a full check of the schematic against every datasheet before the first order. Everything on the power and motor sheet matched. A few things on the sensor sheet still need attention.
+- The BNO086 has no clock source. CLKSEL0 defaults to the external crystal and there isn't one, so the firmware has to drive CLKSEL0 high or we need to add a 32.768 kHz crystal.
+- The VL53L5CX should have 4.7 µF plus 0.1 µF on its supplies, but AVDD only has the 4.7 µF and IOVDD only has the 0.1 µF.
+- The sensor pull-ups go to +3.3V instead of +3V3_SENS.
+
+I added two LEDs. D3 is a power LED on the 3.3 V rail through 1.5k, so we can see the switch and LDO are working. D4 is a status LED on IO16 through 1k, so the firmware can blink a heartbeat. I drew both backwards the first time and had to flip them so the cathode faces GND. I also found out D2 only means charging, so it says nothing about whether the board has power.
+
+I reran DFM on the new Gerbers and emailed them to our TA for the first order.
+
+## 10/22/2026
+
+Rev B. My teammate was worried about traces running under the IMU and ToF sensor. They wouldn't really affect the readings, but it's bad practice since it breaks up the ground plane under the parts, so I moved them.
+- Rerouted HOST_SCL around U9 instead of under it, and moved the ENV_SDA trace out from under the chip. That trace was also 0.5 mm because I had the width set by hand, so I set everything back to the net class widths.
+- Added a custom DRC rule to catch vias in SMD pads, after finding one that slipped through on Rev A. The only one it flags now is the GND via in U11's exposed pad, which is on purpose, so I excluded it with a comment.
+- Rerouted the INA181's IN+ straight to the sense resistor pad instead of tapping the motor trace, so it's a proper Kelvin connection.
+- U4 and U7 had no courtyards, so I added them to the footprints.
+- Moved a bunch of reference labels off vias. Silkscreen-to-hole dangers went from 25 down to 3.
+
+DRC came back clean, DFM showed only the expected footprint and silkscreen items, and I sent Rev B to our TA.
+
+## 10/25/2026
+
+I got ready to assemble. I picked a battery, the US Electronics USE-18650-2600PCBJST, which has a JST-PH plug that goes right into J1. I also checked the part details before soldering.
+- The yellow seal on the VL53L5CX is a liner that stays on through reflow and comes off at the end.
+- On the DW01A, pin 1 is the bottom left pin with the text upright.
+- On the LEDs, I used the diode test on my meter to find the cathode before placing them.
+
+## 10/27/2026
+
+We assembled the board. The SMD parts went through the reflow oven on profile 1 (180 C, ta 120, b 255) for the low-temp paste, and I hand soldered the USB-C connector. Its pins are tiny, so I used lots of flux and dragged solder across each row since I didn't have a fine tip.
+
+Bring-up didn't work at first. VIN on the LDO had 3.7 V but the output was 0 V. EN was 0 V because we didn't have the power switch yet. I put a jumper across J4 and the 3.3 V rail came up. I wired the motor with red to MOTOR + and blue to MOTOR -.
+
+The ESP32 showed up as COM8 but kept disconnecting. The flash was empty, so it kept resetting. I set up Arduino IDE for the ESP32-S3, put it in download mode with BOOT and RST, and flashed an I2C scanner. Uploads work, which means USB data and the ESP32 are good.
+
+## 10/28/2026
+
+The I2C scan found nothing on either bus, so I spent the day debugging.
+- My diagnostic sketch showed the ToF SCL line (IO8) reading 0. The line itself was at 2.7 V, so the ESP32 wasn't connected to it. My partner's code used the old breadboard pins (8/9 for the ToF and 7 for the IMU reset), so I put together a pin map from our schematic so we all use the same one.
+- I checked continuity from the ESP32 module pins to their resistors. Pin 6 (INT) was open, and I learned you have to probe the module's half-hole, not the board pad, or you only test the trace. I resoldered every pin on the module.
+- After that the 3.3 V LED started flashing and USB kept dropping. The bench supply was set to 3.3 V on J1. That's too low for the LDO to regulate, and when it sagged to 2.4 V it hit the DW01A's overdischarge cutoff. Setting it to 3.7 V fixed it.
+- IO8 now reads 1, so the resolder fixed the ESP32 side. The ToF bus now gives a clean NACK. Power, LPn and I2C_RST at the sensor are all correct, so the problem is U8 itself, either its orientation or a bad joint under it. Next is to check orientation and reflow it with hot air.
+- The host bus (IMU and fuel gauge) still times out even with the BNO held in reset, so that's still open. D2 has also never lit, which I still need to track down.
+
+## 10/29/2026
+
+Rev C, the final board. After how hard the bring-up was, I added test headers so every signal can be checked from one place.
+- J8 has GND, SDA, SCL, LPN, I2C_RST, INT, ESP_EN and IO15, a spare GPIO for timing tests.
+- J9 has GND and the IMU and fuel gauge lines.
+- J5 has GND, the I2S lines, PWM_MOT and MOT_SW.
+- I added extra GND pads and silkscreen labels on every header pin.
+
+I couldn't route BOOT to the header without going under the ESP32 pads, so I left it off since the BOOT button pads can be probed directly. I also looked at swapping U8 and U9 for plug-in breakout boards since they're so hard to solder, but kept them on the board for now.
+
+Fixing DRC after the new routing took a few rounds.
+- J3 B1, J3 B12 and SW2 had starved thermals, so I set them to solid.
+- The new header traces split the bottom ground pour, so I added stitching vias.
+- There was a tiny broken +3.3V trace stub.
+- I had copied TP3 for the new GND pads, so I added them in the schematic properly instead.
+
+The board is now 80 × 65 mm. DRC and parity are clean, and DFM only shows the same expected items as before. I sent the final Gerbers to our TA for ordering.
