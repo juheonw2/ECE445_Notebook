@@ -1,0 +1,54 @@
+** Drc report for Powersub.kicad_pcb **
+** Created on 2026-09-30T15:20:53 **
+** Report includes: Errors, Warnings, Exclusions **
+
+** Found 4 DRC violations **
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning (excluded)
+    @(98.0000 mm, 50.0000 mm): Rectangle on Edge.Cuts
+    @(98.0000 mm, 90.9050 mm): Segment of J3 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning (excluded)
+    @(98.0000 mm, 50.0000 mm): Rectangle on Edge.Cuts
+    @(98.0000 mm, 100.0950 mm): Segment of J3 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning (excluded)
+    @(98.0000 mm, 50.0000 mm): Rectangle on Edge.Cuts
+    @(127.8000 mm, 43.8500 mm): Segment of U10 on F.Silkscreen
+[silk_edge_clearance]: Silkscreen clipped by board edge
+    Rule: board setup constraints silk; warning (excluded)
+    @(98.0000 mm, 50.0000 mm): Rectangle on Edge.Cuts
+    @(146.2000 mm, 43.8500 mm): Segment of U10 on F.Silkscreen
+
+** Found 0 unconnected pads **
+
+** Found 6 Footprint errors **
+[footprint_symbol_mismatch]: ECE445:ESP32-S3-WROOM-1 doesn't match footprint given by symbol (RF_Module:ESP32-S3-WROOM-1)
+    Local override; warning
+    @(137.0000 mm, 56.7500 mm): Footprint U10
+[footprint_symbol_mismatch]: Footprint attributes don't match symbol: 'Do not populate' settings differ
+    Local override; warning
+    @(137.0000 mm, 56.7500 mm): Footprint U10
+[extra_footprint]: Extra footprint
+    Local override; warning
+    @(168.0000 mm, 108.0000 mm): Footprint H4
+[extra_footprint]: Extra footprint
+    Local override; warning
+    @(103.0000 mm, 108.0000 mm): Footprint H3
+[extra_footprint]: Extra footprint
+    Local override; warning
+    @(168.0000 mm, 55.0000 mm): Footprint H2
+[extra_footprint]: Extra footprint
+    Local override; warning
+    @(103.0000 mm, 55.0000 mm): Footprint H1
+
+** Ignored checks **
+    - Footprint has no courtyard defined
+    - Track endpoint not centered on via
+    - Tuning profile track geometries
+    - Footprint doesn't match symbol's footprint filters
+    - PTH inside courtyard
+    - NPTH inside courtyard
+    - Footprint component type doesn't match footprint pads
+
+** End of Report **
