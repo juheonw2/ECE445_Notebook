@@ -39,9 +39,9 @@
         "other_text_thickness": 0.15,
         "other_text_upright": false,
         "pads": {
-          "drill": 0.8,
-          "height": 1.27,
-          "width": 2.54
+          "drill": 0.4,
+          "height": 0.7,
+          "width": 0.7
         },
         "silk_line_width": 0.1,
         "silk_text_italic": false,
@@ -78,19 +78,15 @@
       ],
       "drc_exclusions": [
         [
+          "clearance|157041000|87610500|34b5ae5a-3e62-4f7e-afc0-02f99a5a99e8|7fade5a4-4e70-4a58-86ac-44199b1ba141",
+          "intentional GND via in U11 exposed pad"
+        ],
+        [
           "silk_edge_clearance|127800000|50000000|e1e777c2-8797-4a05-a076-41f2dd92efd4|05ac7f79-f603-401b-adc7-b93326ad8b44",
           ""
         ],
         [
           "silk_edge_clearance|146200000|50000000|e1e777c2-8797-4a05-a076-41f2dd92efd4|7aed91e5-b72e-4f62-ae93-2d64a814dbc4",
-          ""
-        ],
-        [
-          "silk_edge_clearance|98000000|100095000|e1e777c2-8797-4a05-a076-41f2dd92efd4|08411a36-a323-464b-892f-aca485abada4",
-          ""
-        ],
-        [
-          "silk_edge_clearance|98000000|90905000|e1e777c2-8797-4a05-a076-41f2dd92efd4|157e39f6-023e-42e0-9429-923ce17d8446",
           ""
         ]
       ],
@@ -128,14 +124,14 @@
         "malformed_courtyard": "error",
         "microvia_drill_out_of_range": "error",
         "mirrored_text_on_front_layer": "warning",
-        "missing_courtyard": "ignore",
+        "missing_courtyard": "warning",
         "missing_footprint": "warning",
         "missing_tuning_profile": "warning",
         "net_conflict": "warning",
         "nonmirrored_text_on_back_layer": "warning",
-        "npth_inside_courtyard": "ignore",
+        "npth_inside_courtyard": "warning",
         "padstack": "warning",
-        "pth_inside_courtyard": "ignore",
+        "pth_inside_courtyard": "warning",
         "shorting_items": "error",
         "silk_edge_clearance": "warning",
         "silk_over_copper": "warning",
@@ -603,7 +599,7 @@
       "gencad": "",
       "idf": "",
       "netlist": "",
-      "plot": "FinalVersion/",
+      "plot": "VersionC/",
       "pos_files": "",
       "specctra_dsn": "",
       "step": "",
@@ -876,7 +872,7 @@
         "uuid": "d66c267a-2f3f-4599-ae43-e853c53a5108"
       }
     ],
-    "used_designators": "TP1-4,D3-4,#PWR15,#PWR18,#PWR54-55,#PWR60,R2-3",
+    "used_designators": "TP1-6,#PWR15,#PWR18,#PWR68,#PWR73,J5,J9",
     "variants": []
   },
   "sheets": [

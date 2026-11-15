@@ -1,31 +1,459 @@
-
-(footprint SOT95P280X145-6N (layer F.Cu) (tedit 6AB9C028)
-  (descr "<b>SOT23-6</b><br>")
-  (attr smd)
-  (fp_text reference REF** (at 0.0 0.0 0) (layer F.SilkS)
-    (effects (font (size 1.0 1.0) (thickness 0.15)))
-  )
-  (fp_text value SOT95P280X145-6N (at 0.0 0.0 0) (layer F.Fab)
-    (effects (font (size 1.0 1.0) (thickness 0.15)))
-  )
-  (pad 1 smd rect (at -1.25 -0.95) (size 1.25 0.6) (layers F.Cu F.Mask F.Paste) (solder_mask_margin 0.102))
-  (pad 2 smd rect (at -1.25 0.0) (size 1.25 0.6) (layers F.Cu F.Mask F.Paste) (solder_mask_margin 0.102))
-  (pad 3 smd rect (at -1.25 0.95) (size 1.25 0.6) (layers F.Cu F.Mask F.Paste) (solder_mask_margin 0.102))
-  (pad 4 smd rect (at 1.25 0.95) (size 1.25 0.6) (layers F.Cu F.Mask F.Paste) (solder_mask_margin 0.102))
-  (pad 5 smd rect (at 1.25 0.0) (size 1.25 0.6) (layers F.Cu F.Mask F.Paste) (solder_mask_margin 0.102))
-  (pad 6 smd rect (at 1.25 -0.95) (size 1.25 0.6) (layers F.Cu F.Mask F.Paste) (solder_mask_margin 0.102))
-  (fp_line (start -2.125 -1.75) (end 2.125 -1.75) (layer F.Fab) (width 0.05))
-  (fp_line (start 2.125 -1.75) (end 2.125 1.75) (layer F.Fab) (width 0.05))
-  (fp_line (start 2.125 1.75) (end -2.125 1.75) (layer F.Fab) (width 0.05))
-  (fp_line (start -2.125 1.75) (end -2.125 -1.75) (layer F.Fab) (width 0.05))
-  (fp_line (start -0.812 -1.45) (end 0.812 -1.45) (layer F.Fab) (width 0.1))
-  (fp_line (start 0.812 -1.45) (end 0.812 1.45) (layer F.Fab) (width 0.1))
-  (fp_line (start 0.812 1.45) (end -0.812 1.45) (layer F.Fab) (width 0.1))
-  (fp_line (start -0.812 1.45) (end -0.812 -1.45) (layer F.Fab) (width 0.1))
-  (fp_line (start -0.812 -0.5) (end 0.138 -1.45) (layer F.Fab) (width 0.1))
-  (fp_line (start -0.275 -1.45) (end 0.275 -1.45) (layer F.SilkS) (width 0.2))
-  (fp_line (start 0.275 -1.45) (end 0.275 1.45) (layer F.SilkS) (width 0.2))
-  (fp_line (start 0.275 1.45) (end -0.275 1.45) (layer F.SilkS) (width 0.2))
-  (fp_line (start -0.275 1.45) (end -0.275 -1.45) (layer F.SilkS) (width 0.2))
-  (fp_line (start -1.875 -1.6) (end -0.625 -1.6) (layer F.SilkS) (width 0.2))
+(footprint "SOT95P280X145-6N"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "<b>SOT23-6</b><br>")
+	(property "Reference" "U4"
+		(at 0.105 -2.75 0)
+		(layer "F.SilkS")
+		(uuid "92ebf166-9909-4e58-af20-edb5c2f603b1")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "INA181A2IDBVR"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "e7882511-6361-46bf-b436-b8492f7dba17")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "56a38671-ae2e-49e0-bf31-0160bba86fa9")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" "Current Sense Amplifiers 26V, Bidirectional, Low- or High-Side Voltage Output Current Sense Amplifier 6-SOT-23 -40 to 125"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "147779e1-74e3-4a33-bfc0-df0844148986")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "MANUFACTURER_NAME" "Texas Instruments"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "b144f42e-30bb-4043-b912-86155c3e52f5")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "MF" "Texas Instruments"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "be617c94-8548-42c8-827d-b1821561f488")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "MOUSER_PRICE-STOCK" "https://www.mouser.co.uk/ProductDetail/Texas-Instruments/INA181A2IDBVR?qs=5aG0NVq1C4wvxWxbAGEmKw%3D%3D"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "7c2201c0-8aac-40f5-97e2-1d7fdfeb82a8")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "DESCRIPTION" "Current Sense Amplifiers 26V, Bidirectional, Low- or High-Side Voltage Output Current Sense Amplifier 6-SOT-23 -40 to 125"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "a12df02c-95bb-4fee-8048-dc87e85d0c8c")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "MOUSER_PART_NUMBER" "595-INA181A2IDBVR"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "cc9d0f0d-c550-4381-aff7-65223142947b")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Price" "None"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "82479e4d-c1e3-4318-8bcb-5a445b4285cc")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Package" "SOT-23-6 Texas Instruments"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "264489d8-498b-4e2c-b74e-0421b4d7eb12")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Check_prices" "https://www.snapeda.com/parts/INA181A2IDBVR/Texas+Instruments/view-part/?ref=eda"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "2e224732-53a9-496a-bb5d-02751b039f5a")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "HEIGHT" "1.45mm"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "3212efda-d1c4-4108-915e-5b4760588394")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "MP" "INA181A2IDBVR"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "60da8023-db1a-48de-bf44-c443cc457ef8")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "SnapEDA_Link" "https://www.snapeda.com/parts/INA181A2IDBVR/Texas+Instruments/view-part/?ref=snap"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "8c317ed7-b53c-416e-877a-d36cc5e415e7")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "ARROW_PRICE-STOCK" "https://www.arrow.com/en/products/ina181a2idbvr/texas-instruments?utm_currency=USD&region=europe"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "87fb620b-cfff-42bf-b47d-08abdbf5dfa0")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "ARROW_PART_NUMBER" "INA181A2IDBVR"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "14b4763c-ef95-4161-b49b-8a1a9f6678d9")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description_1" "26-V bi-directional 350-kHz current-sense amplifier"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "d142f642-c3cd-4af4-9d19-894730711dba")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Availability" "In Stock"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "b16e8bfa-00b9-4d29-b74a-933a2dc487d7")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "MANUFACTURER_PART_NUMBER" "INA181A2IDBVR"
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "6b51c095-2a41-4637-bc62-af8e2b5c70f1")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(sheetname "/")
+	(sheetfile "Powersub.kicad_sch")
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -1.875 -1.6)
+		(end -0.625 -1.6)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "5b1d10f6-e99e-4f04-aecd-7c9b695245c8")
+	)
+	(fp_line
+		(start -0.275 -1.45)
+		(end 0.275 -1.45)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "7f2aafac-8430-478f-b73e-b6de5f8b90a9")
+	)
+	(fp_line
+		(start -0.275 1.45)
+		(end -0.275 -1.45)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "aabdb3ac-141b-4dd7-80dd-f65533b33602")
+	)
+	(fp_line
+		(start 0.275 -1.45)
+		(end 0.275 1.45)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "9be01230-7000-494d-9a98-50481c3ab558")
+	)
+	(fp_line
+		(start 0.275 1.45)
+		(end -0.275 1.45)
+		(stroke
+			(width 0.2)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "e7c58b8a-d891-4ec9-97a5-9eef4878425a")
+	)
+	(fp_rect
+		(start -2.35 -2)
+		(end 2.35 2)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "89a6aca2-3fb6-4706-9872-1d81922f6880")
+	)
+	(fp_line
+		(start -2.125 -1.75)
+		(end 2.125 -1.75)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "64f90053-25a7-4e14-80e4-57679de9ad9d")
+	)
+	(fp_line
+		(start -2.125 1.75)
+		(end -2.125 -1.75)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "25237672-e7ad-46a8-97cc-846c88072f83")
+	)
+	(fp_line
+		(start -0.812 -1.45)
+		(end 0.812 -1.45)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "dddfbaf6-e74a-4c0a-9123-f46e63e398a5")
+	)
+	(fp_line
+		(start -0.812 -0.5)
+		(end 0.138 -1.45)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "bc3d0eed-2e61-4249-9737-5ad5900ed6c0")
+	)
+	(fp_line
+		(start -0.812 1.45)
+		(end -0.812 -1.45)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "d9b1c655-1ece-41da-9216-47087ce09da7")
+	)
+	(fp_line
+		(start 0.812 -1.45)
+		(end 0.812 1.45)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "8476741e-6ded-4099-9117-b0f9a4ec2ed2")
+	)
+	(fp_line
+		(start 0.812 1.45)
+		(end -0.812 1.45)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "37da020e-27e3-4e13-b1ee-18da0e002c29")
+	)
+	(fp_line
+		(start 2.125 -1.75)
+		(end 2.125 1.75)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "74998d2b-0721-49ed-a1df-9c45ced70a5d")
+	)
+	(fp_line
+		(start 2.125 1.75)
+		(end -2.125 1.75)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.Fab")
+		(uuid "af41228a-47c4-42b5-bec0-a070b99bf197")
+	)
+	(pad "1" smd rect
+		(at -1.25 -0.95)
+		(size 1.25 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.102)
+		(uuid "e36a44fc-d88f-48bf-9ce6-0a8366934545")
+	)
+	(pad "2" smd rect
+		(at -1.25 0)
+		(size 1.25 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.102)
+		(uuid "423dcb75-014f-44b4-b9f7-96d81ddbd208")
+	)
+	(pad "3" smd rect
+		(at -1.25 0.95)
+		(size 1.25 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.102)
+		(uuid "9efc7d4e-4caf-4b13-9fec-851bcaad89b2")
+	)
+	(pad "4" smd rect
+		(at 1.25 0.95)
+		(size 1.25 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.102)
+		(uuid "95fe9a4b-2119-4ae4-8e3d-c21245ab0eed")
+	)
+	(pad "5" smd rect
+		(at 1.25 0)
+		(size 1.25 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.102)
+		(uuid "8e5ba932-b29b-4a94-b3a9-83d0aad9cd9d")
+	)
+	(pad "6" smd rect
+		(at 1.25 -0.95)
+		(size 1.25 0.6)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(solder_mask_margin 0.102)
+		(uuid "ef990225-c058-445a-8885-4672e2484b21")
+	)
+	(embedded_fonts no)
 )
