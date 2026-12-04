@@ -1,246 +1,169 @@
 /*
-- PATH - Proximity Awareness Through Haptics
-- PCB firmware - v4 (pin map updated for the custom PCB, Rev A/C/D)
-- Updated: upside-down ToF row flip, MAX17048 quickStart + fallback,
--          lower I2S volume, hardened BNO086 init, Pitch/Roll/Yaw logging
+ * PATH - Proximity Awareness Through Haptics
+ * PCB firmware v6
+ *
+ * What changed from v4/v5
+ *  - ToF runs 8x8 at 15 Hz. Zones (LOW/MID/HIGH) come from each zone's real
+ *    height (mount height + distance x sin(row angle + tilt)), not from the row.
+ *  - Floor rejection, 2.0 m horizontal detection limit.
+ *  - Indoor mode ignores the outer 2 columns on each side (not the top row).
+ *  - Mode toggle by 3 taps on the device while the cane is held still.
+ *  - Obstacles must stay in view CONFIRM_MS before alerting. Fast approach skips this.
+ *  - Haptic ramps from 1.0 m (weak) to 0.3 m (strong), battery-compensated, with kick.
+ *    HIGH zone never vibrates continuously, it gets one short pulse per episode.
+ *  - Beeps are 150/200/250 ms (small/med/large), repeat every 1.75 s in the same
+ *    zone, and bypass the cooldown on a zone change or fast approach.
+ *  - Fast approach > 2 m/s: 3 beeps + 3 synchronized haptic pulses.
+ *  - Drop: cane lying still and rotated > 35 deg from the level pose -> 400 Hz beeps for 5 s.
+ *  - Motor current sense on the ADC, disconnected-motor flag, 'm' bench check.
+ *  - Audio runs in its own task (sine waves, quieter, new pitches), so beeps no
+ *    longer freeze the ToF or motor.
+ *  - Serial monitor prints events and a 2 s status line. 'h' lists commands.
+ *  - Runtime log: battery voltage and % saved to flash every 5 min, so a 4 h
+ *    unplugged run can be read back afterwards with 'r'. [BAT] lines also show
+ *    the drain rate and estimated time left from the fuel gauge.
+ *
+ * PCB pin map (ESP32-S3-WROOM-1 module pin -> GPIO)
+ *   ToF  (I2C0)  SDA IO7 | SCL IO8 | LPn IO4 | I2C_RST IO5 | INT IO6
+ *   IMU + fuel gauge (I2C1)  SDA IO10 | SCL IO11 | INT IO9 | RST IO13 | BOOTN IO14 | CLKSEL0 IO12
+ *   Motor  PWM_MOT IO2 | ISNS_MOT IO1 (ADC)
+ *   Speaker amp  DIN IO17 | BCLK IO18 | LRCLK IO21
+ *   Status LED D4 IO16
+ *
+ * Arduino IDE: Board "ESP32S3 Dev Module", USB CDC On Boot = Enabled, Serial 115200.
  */
 
 #include <Wire.h>
+#include <math.h>
 #include <SparkFun_VL53L5CX_Library.h>
 #include "SparkFun_BNO08x_Arduino_Library.h"
 #include "Adafruit_MAX1704X.h"
 #include <driver/i2s.h>
+#include <Preferences.h>
 
-// ===================== FEATURE SWITCHES =====================
-#define TOF_UPSIDE_DOWN      1      // 1 = ToF rotated 180 deg (flips top/bottom rows)
-#define ENABLE_TILT_COMP     1
-#define ENABLE_FAST_APPROACH 1
-#define ENABLE_FALL_DETECT   1
-#define CONFIRM_FRAMES       2      // frames an obstacle must persist before acting
+// ===================== CALIBRATION (check before the demo) =====================
+// ToF orientation. Use 'g' with a hand at the top / left of the view to confirm.
+#define TOF_FLIP_ROWS   1      // 1 = top and bottom swapped (sensor upside down)
+#define TOF_FLIP_COLS   1      // 1 = left and right swapped (Tx on left, Rx on right)
 
-#define TILT_DEG            7.5     // pitch deviation (deg) for one row of shift
-#define FAST_APPROACH_MMS   1000    // closing speed (mm/s) that trips the alert
-#define FAST_ALERT_INTERVAL 800     // ms min between fast-approach alerts
-#define DROP_STILL_MS       2000    // ms lying still before "dropped"
-#define LOCATOR_INTERVAL    3000    // ms between locator warbles while dropped
-#define SIZE_TOL            250     // mm tolerance for counting a target's zones
-// ===========================================================
+// Tilt axis. Use 't' and tip the cane up: tilt should go positive.
+#define TILT_AXIS       1      // 0 = IMU pitch, 1 = IMU roll
+#define TILT_SIGN       1      // flip to -1 if tipping up reads negative
 
-// --- Sensor Objects ---
+#define MOUNT_H_MM      900    // sensor height above the floor in normal use
+// ==============================================================================
+
+// ===================== BEHAVIOUR =====================
+#define GRID            8
+#define TOF_FOV_DEG     45.0f
+#define ZONE_DEG        (TOF_FOV_DEG / GRID)
+
+#define DETECT_MAX_MM   2000   // normal alerts only within this horizontal distance
+#define TRACK_MAX_MM    3500   // fast-approach tracking range
+#define FLOOR_MAX_MM    120    // anything computed lower than this is floor
+#define LOW_MAX_MM      550    // LOW below this height
+#define MID_MAX_MM      1450   // MID below this, HIGH above
+#define CLUSTER_MM      250    // zones within this of the nearest belong to the same object
+#define CONFIRM_MS      2000   // object must stay in view this long before alerting
+#define GAP_FRAMES      2      // missed frames tolerated before an object counts as gone
+
+#define HAPTIC_START_MM 1000   // continuous haptic starts here
+#define HAPTIC_FULL_MM  300    // full strength at or closer than this
+#define HAPTIC_MIN_V    1.65f  // motor voltage at HAPTIC_START_MM
+#define HAPTIC_MAX_V    3.00f  // motor voltage at HAPTIC_FULL_MM
+#define KICK_MS         30     // start-up kick at HAPTIC_MAX_V
+#define PULSE_V         3.00f
+#define HIGH_PULSE_MS   120    // single pulse for HIGH-zone objects
+
+#define COOLDOWN_MS     1750   // repeat beep interval in the same zone
+#define FAST_MMS        2000   // closing speed that counts as fast approach
+#define FAST_ALERT_MM   3000   // only alert fast approach inside this distance
+#define FAST_JUMP_MM    500    // bigger frame-to-frame jump = different object, restart tracking
+#define FAST_REARM_MS   1500
+
+#define DROP_TILT_DEG   35.0f  // rotation from the level pose that counts as lying down
+#define DROP_STILL_MS   1500   // must be still and rotated this long
+#define DROP_ALERT_MS   5000
+
+#define TAP_THRESH      8.0f   // m/s^2 linear acceleration spike that counts as a tap
+#define TAP_DEBOUNCE_MS 120
+#define TAP_WINDOW_MS   1500   // 3 taps must land inside this
+#define TAP_SETTLE_MS   400    // wait this long after the 3rd tap to make sure there is no 4th
+#define TAP_STILL_MS    1000   // cane must be still this long before the first tap
+
+#define ISNS_OPEN_MA    15     // on-current below this while driven = motor disconnected
+#define ISNS_HIGH_MA    250    // on-current above this = overcurrent / stall
+
+#define STATUS_MS       2000
+#define BAT_LOG_MS      60000
+#define BAT_LOW_PCT     15.0f
+#define BAT_LOW_V       3.55f
+#define RUNLOG_MS       300000  // save a battery sample to flash every 5 min
+#define RUNLOG_MAX      120     // 10 h of samples
+// =====================================================
+
+// --- Audio ---
+#define SAMPLE_RATE   44100
+#define AUDIO_AMP     800      // sine peak. About half the loudness of the old 600 square wave
+#define F_LOW         500
+#define F_MID         1200
+#define F_HIGH        2800
+#define F_FAST        3500
+#define F_DROP        400
+#define F_MODE_A      1200
+#define F_MODE_B      2000
+
+// --- Pins ---
+#define TOF_SDA      7
+#define TOF_SCL      8
+#define TOF_LPN      4
+#define TOF_I2C_RST  5
+#define TOF_INT      6
+#define BNO_SDA      10
+#define BNO_SCL      11
+#define BNO_INT      9
+#define BNO_RST      13
+#define BNO_BOOTN    14
+#define BNO_CLKSEL0  12
+#define BNO_ADDR     0x4A
+#define MOTOR_PIN    2
+#define ISNS_PIN     1
+#define STATUS_LED   16
+#define I2S_BCLK     18
+#define I2S_LRC      21
+#define I2S_DOUT     17
+#define I2S_PORT     I2S_NUM_0
+
+#define MOTOR_PWM_FREQ 20000
+#define MOTOR_PWM_RES  8
+
+const int MIN_VALID_MM = 40;
+
 SparkFun_VL53L5CX myImager;
 VL53L5CX_ResultsData measurementData;
 BNO08x myIMU;
 Adafruit_MAX17048 maxlipo;
 
-// --- ToF Sensor Pins (I2C Bus 0) ---
-#define TOF_SDA      7
-#define TOF_SCL      8
-#define TOF_LPN      4      // must be HIGH for the sensor's I2C to respond
-#define TOF_I2C_RST  5      // keep LOW (HIGH resets the sensor's I2C interface)
-#define TOF_INT      6      // data-ready interrupt (not used - polling mode)
-
-// --- BNO086 IMU Pins (I2C Bus 1, shared with MAX17048 fuel gauge at 0x36) ---
-#define BNO_SDA      10
-#define BNO_SCL      11
-#define BNO_INT      9
-#define BNO_RST      13
-#define BNO_BOOTN    14     // HIGH = normal boot (also pulled up by R19)
-#define BNO_CLKSEL0  12     // HIGH = internal clock (no crystal on PCB)
-#define BNO_CLKSEL0_LEVEL HIGH
-#define BNO_ADDR     0x4A
-#define FG_ALRT      38     // fuel gauge alert (not used by this sketch)
-
-// --- Output Pins ---
-#define MOTOR_PIN    2      // PWM_MOT -> Q1 gate through R5
-#define ISNS_PIN     1      // motor current sense (not used by this sketch)
-#define STATUS_LED   16     // D4
-
-// --- Amplifier (MAX98357A) I2S Pins ---
-#define I2S_BCLK 18
-#define I2S_LRC  21
-#define I2S_DOUT 17
-#define I2S_PORT I2S_NUM_0
-
-// --- Motor PWM config ---
-#define MOTOR_PWM_FREQ 20000
-#define MOTOR_PWM_RES  8
-#define MOTOR_MAX_DUTY 182   // 0.714 * 255 (caps 3 V motor on 4.2 V VBAT)
-
-// --- Audio config ---
-#define SAMPLE_RATE 44100
-#define AUDIO_AMP   600      // Lowered from 8000 (try 300-1000 to fine-tune)
-#define TONE_HIGH   1760
-#define TONE_MID    880
-#define TONE_LOW    440
-#define BEEP_MS     90
-#define BEEP_GAP_MS 70
-#define MIN_BEEP_INTERVAL 400
-
-// --- ToF Configuration & Filtering ---
-const int MIN_VALID_MM = 40;
-const int NEAR_MM = 50;
-const int FAR_MM  = 2500;
-
-int imageResolution = 0;
-int imageWidth = 0;
-bool tofOK = false;
-bool imuOK = false;
-
-float smoothedDistance = -1;
-const float EMA_ALPHA = 0.25;
-
-int lastBand = -1;
-unsigned long lastBeepTime = 0;
-
-// --- IMU state ---
-float latestPitch = 0, latestRoll = 0, latestYaw = 0;
-uint8_t latestStability = 0;
-float pitchNeutral = 0;
-bool  neutralSet = false;
-
-// --- Feature state ---
-int presentCount = 0;
-int prevNearest = 0;
-unsigned long prevSpeedTime = 0;
-unsigned long lastFastAlert = 0;
-int lastRowOffset = 0;
-
+bool tofOK = false, imuOK = false, gaugeOK = false;
 bool indoorMode = false;
+bool verbose = false;
 
-bool everMoved = false;
-unsigned long lastMotionTime = 0;
-bool droppedMode = false;
-unsigned long lastLocator = 0;
+const char* ZONE_NAME[3] = {"LOW", "MID", "HIGH"};
+const int   ZONE_FREQ[3] = {F_LOW, F_MID, F_HIGH};
 
-// --- Diagnostics ---
-unsigned long lastReport = 0;
-int tofFrames = 0;
+// Defined up here so the Arduino IDE's auto-generated prototypes can see it
+struct Obstacle { bool found; int dist; int zone; int height; int zones; };
+struct LogEntry { uint16_t minutes; uint16_t mv; uint16_t pctX10; };
 
-void updateLEDs(bool high, bool mid, bool low) {
-  digitalWrite(STATUS_LED, (high || mid || low) ? HIGH : LOW);
-}
+// ===================== AUDIO TASK =====================
+struct ToneCmd { uint16_t freq; uint16_t ms; uint8_t timed; uint32_t gen; };
+QueueHandle_t toneQ;
+volatile uint32_t audioGen = 0;
+volatile uint32_t i2sStartMicros = 0;
+volatile bool i2sStartFlag = false;
 
-// Write motor duty with the 3 V cap applied.
-void setMotor(int duty255) {
-  int d = constrain(duty255, 0, 255);
-  d = (d * MOTOR_MAX_DUTY) / 255;
-  ledcWrite(MOTOR_PIN, d);
-}
-
-void buzzPattern(int count, int onMs, int offMs, int duty255 = 210) {
-  for (int i = 0; i < count; i++) {
-    setMotor(duty255);
-    delay(onMs);
-    setMotor(0);
-    if (i < count - 1) delay(offMs);
-  }
-}
-
-void recoverI2CBus(int sdaPin, int sclPin) {
-  pinMode(sdaPin, INPUT_PULLUP);
-  pinMode(sclPin, OUTPUT);
-  for (int i = 0; i < 9; i++) {
-    digitalWrite(sclPin, HIGH);
-    delayMicroseconds(10);
-    digitalWrite(sclPin, LOW);
-    delayMicroseconds(10);
-  }
-  digitalWrite(sclPin, HIGH);
-  delayMicroseconds(10);
-}
-
-bool initOnboardIMU() {
-  pinMode(BNO_BOOTN, OUTPUT);
-  digitalWrite(BNO_BOOTN, HIGH);
-  pinMode(BNO_CLKSEL0, OUTPUT);
-  digitalWrite(BNO_CLKSEL0, BNO_CLKSEL0_LEVEL);
-  pinMode(BNO_INT, INPUT_PULLUP);
-  pinMode(BNO_RST, OUTPUT);
-
-  recoverI2CBus(BNO_SDA, BNO_SCL);
-
-  digitalWrite(BNO_RST, LOW);
-  delay(50);
-  digitalWrite(BNO_RST, HIGH);
-  delay(250);
-
-  Wire1.begin(BNO_SDA, BNO_SCL);
-  Wire1.setClock(100000); // 100 kHz for stable BNO086 clock stretching
-  Wire1.setTimeOut(50);
-
-  for (int attempt = 1; attempt <= 3; attempt++) {
-    Serial.print("[IMU] Init attempt ");
-    Serial.println(attempt);
-
-    if (myIMU.begin(BNO_ADDR, Wire1, -1, -1)) {
-      delay(150);
-      if (myIMU.enableRotationVector(50)) {
-        myIMU.enableStabilityClassifier(500);
-        Serial.println("[IMU] BNO086 Active at 0x4A.");
-        return true;
-      }
-      Serial.println("[IMU] Found, but enableRotationVector() failed.");
-    }
-    delay(200);
-  }
-
-  Serial.println("[IMU] BNO086 not detected after 3 attempts.");
-  return false;
-}
-
-void checkBatteryOnStartup() {
-  if (!maxlipo.begin(&Wire1)) {
-    Serial.println("[BAT] MAX17048 not found at 0x36 (IO10/IO11). Skipping battery buzz.");
-    return;
-  }
-
-  maxlipo.quickStart(); // Force fresh SOC calculation from open-circuit voltage
-  delay(300);           // MAX17048 needs ~250-500 ms after QuickStart
-
-  float cellVoltage = maxlipo.cellVoltage();
-  float cellPercent = maxlipo.cellPercent();
-
-  // Retry briefly if SOC hasn't latched yet
-  for (int i = 0; i < 5 && (isnan(cellPercent) || cellPercent <= 0.1f); i++) {
-    delay(150);
-    cellVoltage = maxlipo.cellVoltage();
-    cellPercent = maxlipo.cellPercent();
-  }
-
-  if (isnan(cellVoltage)) {
-    Serial.println("[BAT] MAX17048 read NaN (battery unplugged?). Skipping battery buzz.");
-    return;
-  }
-
-  // Fallback to voltage estimate if SOC still reads 0% on a healthy cell
-  if (isnan(cellPercent) || (cellPercent <= 0.1f && cellVoltage > 3.2f)) {
-    cellPercent = constrain((cellVoltage - 3.3f) / (4.2f - 3.3f) * 100.0f, 0.0f, 100.0f);
-    Serial.println("[BAT] SOC not ready, using voltage fallback.");
-  }
-
-  Serial.print("[BAT] Voltage: ");
-  Serial.print(cellVoltage, 2);
-  Serial.print(" V | Charge: ");
-  Serial.print(cellPercent, 1);
-  Serial.println(" %");
-
-  if (cellPercent >= 75.0) {
-    Serial.println("[BAT] Status: HIGH (3 short buzzes)");
-    buzzPattern(3, 150, 150);
-  } else if (cellPercent >= 30.0) {
-    Serial.println("[BAT] Status: MEDIUM (2 short buzzes)");
-    buzzPattern(2, 150, 150);
-  } else {
-    Serial.println("[BAT] Status: LOW (1 long buzz)");
-    buzzPattern(1, 500, 0);
-  }
-
-  delay(500); // Pause so startup buzz is distinct from obstacle alerts
-}
-
-// ---------- Audio ----------
 void i2sInit() {
-  i2s_config_t i2s_config = {
+  i2s_config_t cfg = {
     .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX),
     .sample_rate = SAMPLE_RATE,
     .bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT,
@@ -253,290 +176,786 @@ void i2sInit() {
     .tx_desc_auto_clear = true,
     .fixed_mclk = 0
   };
-  i2s_pin_config_t pin_config = {
+  i2s_pin_config_t pins = {
     .bck_io_num = I2S_BCLK,
     .ws_io_num = I2S_LRC,
     .data_out_num = I2S_DOUT,
     .data_in_num = I2S_PIN_NO_CHANGE
   };
-  i2s_driver_install(I2S_PORT, &i2s_config, 0, NULL);
-  i2s_set_pin(I2S_PORT, &pin_config);
+  i2s_driver_install(I2S_PORT, &cfg, 0, NULL);
+  i2s_set_pin(I2S_PORT, &pins);
   i2s_zero_dma_buffer(I2S_PORT);
 }
 
-void playTone(int freq, int ms) {
-  int totalSamples = (SAMPLE_RATE * ms) / 1000;
-  int period = SAMPLE_RATE / freq;
-  int16_t amp = AUDIO_AMP;
-  size_t bytesWritten;
-  int16_t sample;
-  for (int i = 0; i < totalSamples; i++) {
-    sample = ((i % period) < (period / 2)) ? amp : -amp;
-    i2s_write(I2S_PORT, &sample, sizeof(sample), &bytesWritten, portMAX_DELAY);
+void audioTask(void*) {
+  static int16_t buf[256];
+  ToneCmd c;
+  for (;;) {
+    if (xQueueReceive(toneQ, &c, portMAX_DELAY) != pdTRUE) continue;
+    if (c.gen != audioGen) continue;                     // cancelled before it started
+    int total = (SAMPLE_RATE * (int)c.ms) / 1000;
+    int fade = SAMPLE_RATE / 200;                        // 5 ms fade, no clicks
+    float phase = 0, inc = 2.0f * PI * c.freq / SAMPLE_RATE;
+    bool first = true;
+    int n = 0;
+    while (n < total) {
+      if (c.gen != audioGen) break;                      // cancelled mid-tone
+      int chunk = min(256, total - n);
+      for (int k = 0; k < chunk; k++, n++) {
+        if (c.freq == 0) { buf[k] = 0; continue; }
+        float env = 1.0f;
+        if (n < fade) env = (float)n / fade;
+        else if (total - n < fade) env = (float)(total - n) / fade;
+        buf[k] = (int16_t)(AUDIO_AMP * env * sinf(phase));
+        phase += inc;
+        if (phase > 2.0f * PI) phase -= 2.0f * PI;
+      }
+      if (first && c.timed) { i2sStartMicros = micros(); i2sStartFlag = true; }
+      first = false;
+      size_t bw;
+      i2s_write(I2S_PORT, buf, chunk * sizeof(int16_t), &bw, portMAX_DELAY);
+    }
   }
-  int16_t zero = 0;
-  for (int i = 0; i < period; i++) {
-    i2s_write(I2S_PORT, &zero, sizeof(zero), &bytesWritten, portMAX_DELAY);
+}
+
+void playNote(uint16_t f, uint16_t ms, bool timed = false) {
+  ToneCmd c = {f, ms, (uint8_t)timed, audioGen};
+  xQueueSend(toneQ, &c, 0);
+}
+void stopAudio() { audioGen++; xQueueReset(toneQ); }
+
+// ===================== MOTOR =====================
+float vbat = 3.7f;
+float contVolts = 0;               // continuous haptic target (0 = off)
+unsigned long contSince = 0;
+unsigned long kickUntil = 0;
+unsigned long pulseT0 = 0;
+int pulseCount = 0, pulseOnMs = 0, pulsePeriodMs = 0;
+int currentDuty = 0;
+uint32_t pwmOnMicros = 0;
+uint32_t dutyChangeMicros = 0;
+bool motorTestActive = false;
+
+int voltsToDuty(float v) {
+  if (v <= 0) return 0;
+  float vb = (vbat > 3.0f) ? vbat : 3.0f;
+  return constrain((int)(v / vb * 255.0f + 0.5f), 0, 255);
+}
+
+void writeDuty(int d) {
+  if (d == currentDuty) return;
+  if (currentDuty == 0 && d > 0) pwmOnMicros = micros();
+  ledcWrite(MOTOR_PIN, d);
+  dutyChangeMicros = micros();
+  currentDuty = d;
+}
+
+void startPulses(int count, int onMs, int periodMs) {
+  pulseT0 = millis(); pulseCount = count; pulseOnMs = onMs; pulsePeriodMs = periodMs;
+}
+
+bool pulseActive(unsigned long now) {
+  if (pulseCount == 0) return false;
+  unsigned long dt = now - pulseT0;
+  if (dt >= (unsigned long)pulsePeriodMs * pulseCount) { pulseCount = 0; return false; }
+  return (dt % pulsePeriodMs) < (unsigned long)pulseOnMs;
+}
+
+void setContVolts(float v) {
+  if (v > 0 && contVolts <= 0) { kickUntil = millis() + KICK_MS; contSince = millis(); }
+  contVolts = v;
+}
+
+void updateMotor() {
+  if (motorTestActive) return;
+  unsigned long now = millis();
+  float v = 0;
+  if (pulseActive(now)) v = PULSE_V;
+  else if (contVolts > 0) v = (now < kickUntil) ? HAPTIC_MAX_V : contVolts;
+  writeDuty(voltsToDuty(v));
+}
+
+float hapticVoltsFor(int distMm) {
+  if (distMm > HAPTIC_START_MM) return 0;
+  if (distMm <= HAPTIC_FULL_MM) return HAPTIC_MAX_V;
+  float t = (float)(HAPTIC_START_MM - distMm) / (HAPTIC_START_MM - HAPTIC_FULL_MM);
+  return HAPTIC_MIN_V + t * (HAPTIC_MAX_V - HAPTIC_MIN_V);
+}
+
+// --- Current sense: V_ISNS = 10 ohm x average current (0.2 ohm x gain 50, RC averaged) ---
+float readIsnsAvgMa() {
+  long sum = 0;
+  for (int i = 0; i < 32; i++) sum += analogReadMilliVolts(ISNS_PIN);
+  return (sum / 32.0f) / 10.0f;
+}
+
+int motorHealth = 0;               // 0 healthy, 1 disconnected, 2 overcurrent
+unsigned long lastIsnsCheck = 0;
+
+void checkMotorCurrent() {
+  unsigned long now = millis();
+  if (contVolts <= 0 || pulseCount || now < kickUntil || now - contSince < 400) return;
+  if (now - lastIsnsCheck < 250 || currentDuty == 0) return;
+  lastIsnsCheck = now;
+  float avg = readIsnsAvgMa();
+  float on = avg / (currentDuty / 255.0f);
+  int h = (on < ISNS_OPEN_MA) ? 1 : (on > ISNS_HIGH_MA) ? 2 : 0;
+  if (h != motorHealth) {
+    motorHealth = h;
+    Serial.print("[MOTOR]  ");
+    Serial.print(h == 1 ? "DISCONNECTED (no current while driven)" :
+                 h == 2 ? "OVERCURRENT / STALL" : "healthy again");
+    Serial.print(" | "); Serial.print(on, 0); Serial.println(" mA on-current");
   }
 }
 
-void beepBand(int band, int ms) {
-  int freq = (band == 0) ? TONE_HIGH : (band == 2) ? TONE_LOW : TONE_MID;
-  playTone(freq, ms);
-  if (band == 0 || band == 2) {
-    delay(BEEP_GAP_MS);
-    playTone(freq, ms);
+void motorBenchCheck() {
+  const float levels[4] = {1.65f, 2.10f, 2.55f, 3.00f};
+  Serial.println("[MOTOR]  Bench check. Compare with a multimeter in series with the motor.");
+  motorTestActive = true;
+  for (int i = 0; i < 4; i++) {
+    int d = voltsToDuty(levels[i]);
+    ledcWrite(MOTOR_PIN, voltsToDuty(HAPTIC_MAX_V)); delay(KICK_MS);
+    ledcWrite(MOTOR_PIN, d);
+    delay(800);
+    float avg = readIsnsAvgMa();
+    float on = (d > 0) ? avg / (d / 255.0f) : 0;
+    Serial.print("[MOTOR]  "); Serial.print(levels[i], 2); Serial.print(" V target | duty ");
+    Serial.print(d * 100 / 255); Serial.print("% | avg current "); Serial.print(avg, 1);
+    Serial.print(" mA (meter should read this) | on-current "); Serial.print(on, 0);
+    Serial.print(" mA | ");
+    Serial.println(on < ISNS_OPEN_MA ? "DISCONNECTED" : on > ISNS_HIGH_MA ? "OVERCURRENT" : "HEALTHY");
+    delay(1200);
+  }
+  ledcWrite(MOTOR_PIN, 0);
+  currentDuty = 0;
+  motorTestActive = false;
+  Serial.println("[MOTOR]  Bench check done.");
+}
+
+// ===================== BATTERY =====================
+float batPct = -1;
+bool batLowWarned = false;
+unsigned long lastBatRead = 0, lastBatLog = 0;
+
+float batRate = 0;   // %/hour from the fuel gauge, negative = draining
+
+void readBattery() {
+  if (!gaugeOK) return;
+  float v = maxlipo.cellVoltage();
+  float p = maxlipo.cellPercent();
+  if (!isnan(v) && v > 2.5f) vbat = v;
+  if (isnan(p) || (p <= 0.1f && vbat > 3.2f))
+    p = constrain((vbat - 3.3f) / (4.2f - 3.3f) * 100.0f, 0.0f, 100.0f);
+  batPct = p;
+  float r = maxlipo.chargeRate();
+  if (!isnan(r)) batRate = r;
+}
+
+// ---- Runtime log in flash (survives the battery dying) ----
+Preferences prefs;
+LogEntry runLog[RUNLOG_MAX];
+int runN = 0;
+unsigned long lastRunLog = 0;
+
+void runLogInit() {
+  prefs.begin("runlog", false);
+  static uint8_t tmp[RUNLOG_MAX * sizeof(LogEntry)];
+  size_t len = prefs.getBytesLength("cur");
+  if (len > 0 && len <= sizeof(tmp)) {        // keep the last run as "previous"
+    prefs.getBytes("cur", tmp, len);
+    prefs.putBytes("prev", tmp, len);
+  }
+  prefs.remove("cur");
+}
+
+void runLogAdd() {
+  if (!gaugeOK || runN >= RUNLOG_MAX) return;
+  runLog[runN].minutes = (uint16_t)(millis() / 60000);
+  runLog[runN].mv      = (uint16_t)(vbat * 1000);
+  runLog[runN].pctX10  = (uint16_t)(batPct * 10);
+  runN++;
+  prefs.putBytes("cur", runLog, runN * sizeof(LogEntry));
+}
+
+void printRunLog(const char* key, const char* title) {
+  static LogEntry tmp[RUNLOG_MAX];
+  size_t len = prefs.getBytesLength(key);
+  int n = len / sizeof(LogEntry);
+  Serial.print("[RUNLOG] "); Serial.print(title);
+  if (n == 0) { Serial.println(" | empty"); return; }
+  prefs.getBytes(key, tmp, len);
+  Serial.print(" | "); Serial.print(n); Serial.println(" samples");
+  Serial.println("         time      voltage   charge");
+  for (int i = 0; i < n; i++) {
+    char b[64];
+    snprintf(b, sizeof(b), "         %2d h %02d m   %4.2f V    %5.1f %%",
+             tmp[i].minutes / 60, tmp[i].minutes % 60, tmp[i].mv / 1000.0f, tmp[i].pctX10 / 10.0f);
+    Serial.println(b);
+  }
+  int m = tmp[n - 1].minutes;
+  Serial.print("[RUNLOG] ran at least "); Serial.print(m / 60); Serial.print(" h ");
+  Serial.print(m % 60); Serial.print(" min, ");
+  Serial.print(tmp[0].pctX10 / 10.0f, 1); Serial.print("% -> ");
+  Serial.print(tmp[n - 1].pctX10 / 10.0f, 1); Serial.println("%");
+  float used = (tmp[0].pctX10 - tmp[n - 1].pctX10) / 10.0f;
+  if (m > 0 && used >= 0.5f) {
+    float rate = used / (m / 60.0f);                       // % per hour
+    Serial.print("[RUNLOG] used "); Serial.print(used, 1); Serial.print("% in ");
+    Serial.print(m); Serial.print(" min = "); Serial.print(rate, 1);
+    Serial.print(" %/h -> projected runtime on a full charge: ");
+    Serial.print(100.0f / rate, 1); Serial.println(" h");
+  } else if (m > 0) {
+    Serial.println("[RUNLOG] not enough drop yet to project runtime");
   }
 }
 
-void fastApproachBeep() {
-  for (int i = 0; i < 3; i++) { playTone(TONE_HIGH, 50); delay(40); }
+// ===================== IMU =====================
+float pitchDeg = 0, rollDeg = 0;
+float tiltNeutral = 0;
+bool levelSet = false;
+unsigned long levelCaptureAt = 0;
+float upNow[3] = {0, 0, 1}, upNeutral[3] = {0, 0, 1};
+uint8_t stability = 0;
+unsigned long lastMotionTime = 0;
+bool everMoved = false;
+
+bool initOnboardIMU() {
+  pinMode(BNO_BOOTN, OUTPUT);  digitalWrite(BNO_BOOTN, HIGH);
+  pinMode(BNO_CLKSEL0, OUTPUT); digitalWrite(BNO_CLKSEL0, HIGH);
+  pinMode(BNO_INT, INPUT_PULLUP);
+  pinMode(BNO_RST, OUTPUT);
+  digitalWrite(BNO_RST, LOW);  delay(50);
+  digitalWrite(BNO_RST, HIGH); delay(250);
+  Wire1.begin(BNO_SDA, BNO_SCL);
+  Wire1.setClock(100000);
+  Wire1.setTimeOut(50);
+  for (int a = 0; a < 3; a++) {
+    if (myIMU.begin(BNO_ADDR, Wire1, -1, -1)) {
+      delay(150);
+      if (myIMU.enableRotationVector(50)) {
+        myIMU.enableStabilityClassifier(250);
+        myIMU.enableLinearAccelerometer(10);
+        return true;
+      }
+    }
+    delay(200);
+  }
+  return false;
 }
 
-void locatorPattern() {
-  playTone(TONE_LOW, 80);  delay(50);
-  playTone(TONE_HIGH, 80); delay(50);
-  playTone(TONE_LOW, 80);
+float rawTiltDeg() { return (TILT_AXIS == 1) ? rollDeg : pitchDeg; }
+float tiltDeg() {
+  if (!imuOK || !levelSet) return 0;
+  return TILT_SIGN * (rawTiltDeg() - tiltNeutral);
 }
 
+void captureLevel() {
+  tiltNeutral = rawTiltDeg();
+  for (int i = 0; i < 3; i++) upNeutral[i] = upNow[i];
+  levelSet = true;
+  Serial.println("[LEVEL]  Level pose captured. Tilt now reads 0.");
+}
+
+float rotationFromLevel() {
+  float dot = upNow[0] * upNeutral[0] + upNow[1] * upNeutral[1] + upNow[2] * upNeutral[2];
+  dot = constrain(dot, -1.0f, 1.0f);
+  return acosf(dot) * 180.0f / PI;
+}
+
+// --- Triple tap ---
+int tapCount = 0;
+unsigned long firstTapTime = 0, lastTapTime = 0;
+
+void setMode(bool indoor, const char* src) {
+  indoorMode = indoor;
+  stopAudio();
+  if (indoor) { playNote(F_MODE_A, 100); playNote(F_MODE_B, 100); }
+  else        { playNote(F_MODE_B, 100); playNote(F_MODE_A, 100); }
+  Serial.print("[MODE]   "); Serial.print(indoor ? "INDOOR" : "OUTDOOR");
+  Serial.print(" ("); Serial.print(src); Serial.print(") | ");
+  Serial.println(indoor ? "outer side columns ignored" : "full view active");
+}
+
+void handleTap(float mag) {
+  unsigned long now = millis();
+  if (now - lastTapTime < TAP_DEBOUNCE_MS) return;
+  if (tapCount == 0 && now - lastMotionTime < TAP_STILL_MS) return;   // cane moving, ignore
+  if (tapCount > 0 && now - firstTapTime > TAP_WINDOW_MS) tapCount = 0;
+  if (tapCount == 0) firstTapTime = now;
+  tapCount++;
+  lastTapTime = now;
+  Serial.print("[TAP]    "); Serial.print(tapCount); Serial.print("/3 ("); Serial.print(mag, 1); Serial.println(" m/s^2)");
+}
+
+void checkTapSequence() {
+  if (tapCount == 0) return;
+  unsigned long now = millis();
+  if (now - firstTapTime > TAP_WINDOW_MS + TAP_SETTLE_MS) {
+    if (tapCount == 3) setMode(!indoorMode, "triple tap");
+    else Serial.println("[TAP]    sequence ignored (needs exactly 3 taps in 1.5 s)");
+    tapCount = 0;
+  } else if (tapCount == 3 && now - lastTapTime > TAP_SETTLE_MS) {
+    setMode(!indoorMode, "triple tap");
+    tapCount = 0;
+  } else if (tapCount > 3) {
+    tapCount = 0;
+    Serial.println("[TAP]    sequence ignored (more than 3 taps)");
+  }
+}
+
+// --- Drop ---
+unsigned long dropCandidateSince = 0;
+bool dropLatched = false;
+
+void startDropAlert() {
+  stopAudio();
+  for (int t = 0; t < DROP_ALERT_MS; t += 300) { playNote(F_DROP, 150); playNote(0, 150); }
+}
+
+void pollIMU() {
+  if (!imuOK) return;
+  if (myIMU.wasReset()) {
+    myIMU.enableRotationVector(50);
+    myIMU.enableStabilityClassifier(250);
+    myIMU.enableLinearAccelerometer(10);
+  }
+  for (int k = 0; k < 10 && myIMU.getSensorEvent(); k++) {
+    uint8_t id = myIMU.getSensorEventID();
+    if (id == SENSOR_REPORTID_ROTATION_VECTOR) {
+      rollDeg  = myIMU.getRoll()  * 180.0f / PI;
+      pitchDeg = myIMU.getPitch() * 180.0f / PI;
+      float w = myIMU.getQuatReal(), x = myIMU.getQuatI(), y = myIMU.getQuatJ(), z = myIMU.getQuatK();
+      upNow[0] = 2 * (x * z - w * y);
+      upNow[1] = 2 * (y * z + w * x);
+      upNow[2] = 1 - 2 * (x * x + y * y);
+    } else if (id == SENSOR_REPORTID_STABILITY_CLASSIFIER) {
+      stability = myIMU.getStabilityClassifier();
+      if (stability == 4) {                         // in motion
+        lastMotionTime = millis();
+        everMoved = true;
+        if (dropLatched) { dropLatched = false; Serial.println("[DROP]   cane picked up, drop alert re-armed"); }
+      }
+    } else if (id == SENSOR_REPORTID_LINEAR_ACCELERATION) {
+      float ax = myIMU.getLinAccelX(), ay = myIMU.getLinAccelY(), az = myIMU.getLinAccelZ();
+      float mag = sqrtf(ax * ax + ay * ay + az * az);
+      if (mag > TAP_THRESH) handleTap(mag);
+    }
+  }
+
+  unsigned long now = millis();
+  if (!levelSet && levelCaptureAt && now > levelCaptureAt) captureLevel();
+  checkTapSequence();
+
+  // Drop: was moving, now still (on table / stationary) and rotated well away from the level pose
+  bool still = (stability == 1 || stability == 2);
+  float rot = levelSet ? rotationFromLevel() : 0;
+  if (everMoved && levelSet && !dropLatched && still && rot > DROP_TILT_DEG) {
+    if (!dropCandidateSince) dropCandidateSince = now;
+    if (now - dropCandidateSince > DROP_STILL_MS) {
+      dropLatched = true;
+      Serial.print("[DROP]   cane down (rotated "); Serial.print(rot, 0);
+      Serial.println(" deg, still) | 400 Hz beeps for 5 s");
+      startDropAlert();
+    }
+  } else {
+    dropCandidateSince = 0;
+  }
+}
+
+// ===================== ToF ANALYSIS =====================
+int   zDist[GRID][GRID];      // horizontal forward distance, mm
+int   zHeight[GRID][GRID];    // height above floor, mm
+char  zType[GRID][GRID];      // '.' none, 'F' floor, 'x' ignored (indoor), 'L','M','H'
+
+
+Obstacle analyzeFrame(int &fastNearest) {
+  Obstacle ob = {false, 999999, 1, 0, 0};
+  fastNearest = 999999;
+  float tilt = tiltDeg();
+
+  for (int r = 0; r < GRID; r++)
+    for (int c = 0; c < GRID; c++) zType[r][c] = '.';
+
+  for (int i = 0; i < GRID * GRID; i++) {
+    uint8_t s = measurementData.target_status[i];
+    int16_t d = measurementData.distance_mm[i];
+    if (!((s == 5 || s == 9) && d >= MIN_VALID_MM)) continue;
+    int rr = i / GRID, rc = i % GRID;
+    int r = TOF_FLIP_ROWS ? (GRID - 1 - rr) : rr;
+    int c = TOF_FLIP_COLS ? (GRID - 1 - rc) : rc;
+    float elev = ((3.5f - r) * ZONE_DEG + tilt) * DEG_TO_RAD;   // + = above horizontal
+    float side = ((c - 3.5f) * ZONE_DEG) * DEG_TO_RAD;
+    int h  = MOUNT_H_MM + (int)(d * sinf(elev));
+    int hd = (int)(d * cosf(elev) * cosf(side));
+    zDist[r][c] = hd;
+    zHeight[r][c] = h;
+    if (h < FLOOR_MAX_MM) { zType[r][c] = 'F'; continue; }
+    zType[r][c] = (h < LOW_MAX_MM) ? 'L' : (h < MID_MAX_MM) ? 'M' : 'H';
+    if (c >= 2 && c <= 5 && hd <= TRACK_MAX_MM && hd < fastNearest) fastNearest = hd;
+    if (indoorMode && (c < 2 || c > 5)) { zType[r][c] = 'x'; continue; }
+    if (hd <= DETECT_MAX_MM && hd < ob.dist) { ob.dist = hd; ob.found = true; }
+  }
+  if (!ob.found) return ob;
+
+  // Object = zones within CLUSTER_MM of the nearest. Zone = median height of those.
+  int hs[GRID * GRID]; int n = 0;
+  for (int r = 0; r < GRID; r++)
+    for (int c = 0; c < GRID; c++) {
+      char t = zType[r][c];
+      if ((t == 'L' || t == 'M' || t == 'H') && zDist[r][c] <= ob.dist + CLUSTER_MM && zDist[r][c] <= DETECT_MAX_MM)
+        hs[n++] = zHeight[r][c];
+    }
+  for (int a = 0; a < n; a++)
+    for (int b = a + 1; b < n; b++)
+      if (hs[b] < hs[a]) { int t = hs[a]; hs[a] = hs[b]; hs[b] = t; }
+  ob.height = hs[n / 2];
+  ob.zones = n;
+  ob.zone = (ob.height < LOW_MAX_MM) ? 0 : (ob.height < MID_MAX_MM) ? 1 : 2;
+  return ob;
+}
+
+void printGrid() {
+  Serial.println("[GRID]   distance in cm + zone (L/M/H, F floor, x ignored). TOP row first, LEFT column first.");
+  for (int r = 0; r < GRID; r++) {
+    Serial.print("         ");
+    for (int c = 0; c < GRID; c++) {
+      char t = zType[r][c];
+      if (t == '.') { Serial.print("   . "); continue; }
+      char b[8]; snprintf(b, sizeof(b), "%4d%c", zDist[r][c] / 10, t);
+      Serial.print(b);
+    }
+    Serial.println();
+  }
+}
+
+// ===================== ALERT STATE =====================
+enum { ST_CLEAR, ST_CONFIRMING, ST_ALERT };
+int state = ST_CLEAR;
+unsigned long presentSince = 0;
+int missFrames = 0;
+int alertZone = -1;
+unsigned long lastBeep = 0;
+bool highPulseDone = false;
+Obstacle lastOb = {false, 0, 1, 0, 0};
+
+// Fast approach tracker
+const int FH = 5;
+int fastD[FH]; unsigned long fastT[FH]; int fastN = 0;
+unsigned long lastFast = 0;
+
+// Timing printout for the latency requirements
+bool timingPending = false;
+uint32_t tFrame = 0, tPWM = 0;
+
+const char* sizeName(int z) { return (z >= 20) ? "L" : (z >= 8) ? "M" : "S"; }
+int beepMs(int z)          { return (z >= 20) ? 250 : (z >= 8) ? 200 : 150; }
+
+void playZoneCue(const Obstacle& ob, bool timed) {
+  stopAudio();
+  i2sStartFlag = false;
+  playNote(ZONE_FREQ[ob.zone], beepMs(ob.zones), timed);
+}
+
+float fastClosingSpeed() {
+  if (fastN < 4) return 0;
+  float mt = 0, md = 0;
+  for (int i = 0; i < fastN; i++) { mt += (fastT[i] - fastT[0]); md += fastD[i]; }
+  mt /= fastN; md /= fastN;
+  float num = 0, den = 0;
+  for (int i = 0; i < fastN; i++) {
+    float t = (fastT[i] - fastT[0]) - mt;
+    num += t * (fastD[i] - md);
+    den += t * t;
+  }
+  if (den <= 0) return 0;
+  return -(num / den) * 1000.0f;     // mm/s, positive = closing
+}
+
+void trackFast(int d, unsigned long now) {
+  if (d > TRACK_MAX_MM) { fastN = 0; return; }
+  if (fastN > 0 && abs(d - fastD[fastN - 1]) > FAST_JUMP_MM) fastN = 0;   // new object
+  if (fastN == FH) {
+    for (int i = 1; i < FH; i++) { fastD[i - 1] = fastD[i]; fastT[i - 1] = fastT[i]; }
+    fastN--;
+  }
+  fastD[fastN] = d; fastT[fastN] = now; fastN++;
+}
+
+void processFrame(uint32_t frameMicros) {
+  unsigned long now = millis();
+  int fastNearest;
+  Obstacle ob = analyzeFrame(fastNearest);
+
+  if (dropLatched) {                 // cane is on the floor: no obstacle cues until picked up
+    if (state != ST_CLEAR) { state = ST_CLEAR; alertZone = -1; highPulseDone = false; }
+    setContVolts(0); fastN = 0; digitalWrite(STATUS_LED, LOW);
+    updateMotor();
+    return;
+  }
+
+  // ---- Fast approach (skips the confirm window and the cooldown) ----
+  trackFast(fastNearest, now);
+  float closing = fastClosingSpeed();
+  if (closing > FAST_MMS && fastNearest <= FAST_ALERT_MM && now - lastFast > FAST_REARM_MS) {
+    lastFast = now;
+    stopAudio();
+    i2sStartFlag = false;
+    playNote(F_FAST, 60, true); playNote(0, 60); playNote(F_FAST, 60); playNote(0, 60); playNote(F_FAST, 60);
+    startPulses(3, 60, 120);
+    uint32_t mark = dutyChangeMicros;
+    updateMotor();
+    tFrame = frameMicros; tPWM = (dutyChangeMicros != mark) ? dutyChangeMicros : 0; timingPending = true;
+    lastBeep = now;
+    Serial.print("[FAST]   closing "); Serial.print(closing / 1000.0f, 1);
+    Serial.print(" m/s at "); Serial.print(fastNearest / 1000.0f, 2);
+    Serial.println(" m | 3 beeps + 3 pulses");
+  }
+
+  // ---- Presence / confirm window ----
+  bool newAlert = false;
+  if (ob.found) {
+    missFrames = 0;
+    lastOb = ob;
+    if (state == ST_CLEAR) {
+      state = ST_CONFIRMING; presentSince = now;
+      Serial.print("[DETECT] "); Serial.print(ZONE_NAME[ob.zone]); Serial.print(" ");
+      Serial.print(ob.dist / 1000.0f, 2); Serial.print(" m | confirming for ");
+      Serial.print(CONFIRM_MS / 1000.0f, 1); Serial.println(" s");
+    }
+    if (state == ST_CONFIRMING && now - presentSince >= CONFIRM_MS) { state = ST_ALERT; newAlert = true; }
+  } else if (state != ST_CLEAR && ++missFrames > GAP_FRAMES) {
+    if (state == ST_CONFIRMING) {
+      Serial.print("[IGNORE] object left after "); Serial.print((now - presentSince) / 1000.0f, 1);
+      Serial.println(" s, no alert");
+    } else {
+      Serial.println("[CLEAR]  path clear");
+    }
+    state = ST_CLEAR; alertZone = -1; highPulseDone = false;
+    setContVolts(0);
+    digitalWrite(STATUS_LED, LOW);
+  }
+
+  if (state != ST_ALERT || !ob.found) { updateMotor(); return; }
+
+  // ---- Alerting ----
+  digitalWrite(STATUS_LED, HIGH);
+  float hv = (ob.zone == 2) ? 0 : hapticVoltsFor(ob.dist);    // HIGH zone never vibrates continuously
+  bool hapticWasOff = (contVolts <= 0);
+  setContVolts(hv);
+
+  bool zoneChanged = (!newAlert && ob.zone != alertZone);
+  bool pulseNow = false;
+  if (ob.zone == 2 && !highPulseDone) { startPulses(1, HIGH_PULSE_MS, HIGH_PULSE_MS + 10); highPulseDone = true; pulseNow = true; }
+  if (ob.zone != 2) highPulseDone = false;
+  uint32_t mark = dutyChangeMicros;
+  updateMotor();
+  uint32_t pwmT = (dutyChangeMicros != mark) ? dutyChangeMicros : 0;
+
+  if (newAlert || zoneChanged) {
+    playZoneCue(ob, true);
+    lastBeep = now;
+    tFrame = frameMicros;
+    tPWM = pwmT;
+    timingPending = true;
+    Serial.print(newAlert ? "[ALERT]  " : "[ZONE]   ");
+    if (zoneChanged) { Serial.print(ZONE_NAME[alertZone]); Serial.print(" -> "); }
+    Serial.print(ZONE_NAME[ob.zone]); Serial.print(" "); Serial.print(ob.dist / 1000.0f, 2);
+    Serial.print(" m, height "); Serial.print(ob.height / 1000.0f, 2);
+    Serial.print(" m, size "); Serial.print(sizeName(ob.zones));
+    Serial.print(" | beep "); Serial.print(ZONE_FREQ[ob.zone]); Serial.print(" Hz ");
+    Serial.print(beepMs(ob.zones)); Serial.print(" ms");
+    if (zoneChanged) Serial.print(" | cooldown bypassed");
+    if (pulseNow) Serial.print(" | single pulse");
+    else if (hv > 0) { Serial.print(" | haptic "); Serial.print(hv, 2); Serial.print(" V"); }
+    else Serial.print(" | haptic off (beyond 1 m)");
+    Serial.println();
+  } else if (now - lastBeep >= COOLDOWN_MS) {
+    playZoneCue(ob, false);
+    lastBeep = now;
+    Serial.print("[BEEP]   "); Serial.print(ZONE_NAME[ob.zone]); Serial.print(" repeat ");
+    Serial.print(ob.dist / 1000.0f, 2); Serial.println(" m");
+  }
+
+  if (hapticWasOff && hv > 0 && !newAlert) {
+    Serial.print("[HAPTIC] on at "); Serial.print(ob.dist / 1000.0f, 2);
+    Serial.print(" m | "); Serial.print(hv, 2); Serial.println(" V");
+  }
+  alertZone = ob.zone;
+}
+
+void printTimingIfReady() {
+  if (!timingPending || !i2sStartFlag) return;
+  timingPending = false;
+  float audioMs = (i2sStartMicros - tFrame) / 1000.0f;
+  Serial.print("[TIMING] frame->audio "); Serial.print(audioMs, 2); Serial.print(" ms");
+  if (tPWM) {
+    float hapMs = (int32_t)(tPWM - tFrame) / 1000.0f;
+    float gap = fabs((int32_t)(i2sStartMicros - tPWM) / 1000.0f);
+    Serial.print(" | frame->haptic "); Serial.print(hapMs, 2);
+    Serial.print(" ms | PWM-I2S gap "); Serial.print(gap, 2); Serial.print(" ms");
+  }
+  Serial.println();
+}
+
+// ===================== SERIAL =====================
+void printHelp() {
+  Serial.println("Keys:  i indoor | o outdoor | n set level | g grid | t tilt | m motor check");
+  Serial.println("       b battery | r runtime log | v verbose frames | h help");
+}
+
+void printBattery() {
+  if (!gaugeOK) { Serial.println("[BAT]    fuel gauge not found"); return; }
+  unsigned long m = millis() / 60000;
+  Serial.print("[BAT]    "); Serial.print(vbat, 2); Serial.print(" V | ");
+  Serial.print(batPct, 1); Serial.print("% | running "); Serial.print(m / 60);
+  Serial.print(" h "); Serial.print(m % 60); Serial.print(" min");
+  if (batRate < -0.5f) {
+    Serial.print(" | draining "); Serial.print(-batRate, 1); Serial.print(" %/h, about ");
+    Serial.print(batPct / -batRate, 1); Serial.print(" h left");
+  } else if (batRate > 0.5f) {
+    Serial.print(" | CHARGING (USB plugged in)");
+  }
+  Serial.println();
+}
+
+void handleSerial() {
+  while (Serial.available()) {
+    char c = tolower(Serial.read());
+    if (c == 'i') setMode(true, "serial");
+    else if (c == 'o') setMode(false, "serial");
+    else if (c == 'n') captureLevel();
+    else if (c == 'g') printGrid();
+    else if (c == 'm') motorBenchCheck();
+    else if (c == 'b') printBattery();
+    else if (c == 'r') { readBattery(); runLogAdd(); printRunLog("prev", "previous run"); printRunLog("cur", "this run"); }
+    else if (c == 'v') { verbose = !verbose; Serial.print("[VERBOSE] "); Serial.println(verbose ? "on" : "off"); }
+    else if (c == 'h') printHelp();
+    else if (c == 't') {
+      Serial.print("[TILT]   pitch "); Serial.print(pitchDeg, 1); Serial.print(" | roll "); Serial.print(rollDeg, 1);
+      Serial.print(" | using "); Serial.print(TILT_AXIS ? "roll" : "pitch");
+      Serial.print(" | tilt from level "); Serial.print(tiltDeg(), 1); Serial.println(" deg");
+    }
+  }
+}
+
+unsigned long lastStatus = 0;
+void printStatus() {
+  Serial.print("[STATUS] ");
+  if (state == ST_ALERT) {
+    Serial.print(ZONE_NAME[lastOb.zone]); Serial.print(" "); Serial.print(lastOb.dist / 1000.0f, 2); Serial.print(" m");
+    Serial.print(" | haptic "); Serial.print(currentDuty * 100 / 255); Serial.print("%");
+  } else if (state == ST_CONFIRMING) {
+    Serial.print("confirming "); Serial.print((millis() - presentSince) / 1000.0f, 1); Serial.print(" s");
+  } else {
+    Serial.print("clear");
+  }
+  Serial.print(" | tilt "); Serial.print(tiltDeg(), 1);
+  Serial.print(" | "); Serial.print(indoorMode ? "INDOOR" : "OUTDOOR");
+  if (gaugeOK) { Serial.print(" | bat "); Serial.print(batPct, 0); Serial.print("%"); }
+  if (!imuOK) Serial.print(" | IMU OFF");
+  if (motorHealth == 1) Serial.print(" | MOTOR DISCONNECTED");
+  Serial.println();
+}
+
+// ===================== SETUP / LOOP =====================
 void setup() {
-  // Motor off immediately before anything else
   ledcAttach(MOTOR_PIN, MOTOR_PWM_FREQ, MOTOR_PWM_RES);
   ledcWrite(MOTOR_PIN, 0);
-
-  pinMode(STATUS_LED, OUTPUT);
-  updateLEDs(false, false, false);
+  pinMode(STATUS_LED, OUTPUT); digitalWrite(STATUS_LED, LOW);
+  analogSetPinAttenuation(ISNS_PIN, ADC_11db);
 
   Serial.begin(115200);
   delay(1000);
-  Serial.println("System starting...");
 
   i2sInit();
+  toneQ = xQueueCreate(48, sizeof(ToneCmd));
+  xTaskCreatePinnedToCore(audioTask, "audio", 4096, NULL, 2, NULL, 0);
 
-  // --- ToF control lines ---
-  pinMode(TOF_LPN, OUTPUT);
-  digitalWrite(TOF_LPN, HIGH);
-  pinMode(TOF_I2C_RST, OUTPUT);
-  digitalWrite(TOF_I2C_RST, LOW);
+  pinMode(TOF_LPN, OUTPUT);     digitalWrite(TOF_LPN, HIGH);
+  pinMode(TOF_I2C_RST, OUTPUT); digitalWrite(TOF_I2C_RST, LOW);
   pinMode(TOF_INT, INPUT);
 
-  // --- 1. Bring up onboard BNO086 FIRST (initializes Wire1 on IO10/IO11) ---
   imuOK = initOnboardIMU();
 
-  // --- 2. Read MAX17048 fuel gauge on Wire1 and buzz battery level ---
-  checkBatteryOnStartup();
+  gaugeOK = maxlipo.begin(&Wire1);
+  if (gaugeOK) { maxlipo.quickStart(); delay(400); readBattery(); }
+  runLogInit();
+  runLogAdd();                       // sample at power-on
 
-  // --- 3. Bring up ToF (VL53L5CX) on Wire ---
   Wire.begin(TOF_SDA, TOF_SCL);
   Wire.setClock(400000);
   Wire.setTimeOut(50);
-
-  if (myImager.begin(0x29, Wire) == false) {
-    Serial.println("ToF Sensor not found - check IO7/IO8, LPn (IO4) high, I2C_RST (IO5) low.");
-  } else {
-    myImager.setResolution(16);
-    imageResolution = myImager.getResolution();
-    imageWidth = sqrt(imageResolution);
+  if (myImager.begin(0x29, Wire)) {
+    myImager.setResolution(GRID * GRID);
     myImager.setRangingFrequency(15);
     myImager.startRanging();
     tofOK = true;
-    Serial.println("ToF Profiler Active.");
   }
 
-  Serial.println("Startup tone...");
-  playTone(TONE_MID, 150);
-  Serial.println("--- running | type 'i'=indoor 'o'=outdoor | hold level 1s to set tilt neutral ---");
+  Serial.println();
+  Serial.println("================ PATH ready ================");
+  Serial.print("ToF "); Serial.print(tofOK ? "OK (8x8, 15 Hz)" : "NOT FOUND");
+  Serial.print(" | IMU "); Serial.print(imuOK ? "OK" : "NOT FOUND");
+  Serial.print(" | Battery ");
+  if (gaugeOK) { Serial.print(vbat, 2); Serial.print(" V, "); Serial.print(batPct, 0); Serial.println("%"); }
+  else Serial.println("gauge not found");
+  Serial.print("Mode OUTDOOR | Confirm window "); Serial.print(CONFIRM_MS / 1000.0f, 1);
+  Serial.println(" s | Detect range 2.0 m");
+  printHelp();
+  Serial.println("============================================");
+
+  // Battery level buzz: 3 = high, 2 = medium, 1 long = low
+  if (gaugeOK) {
+    int n = (batPct >= 75) ? 3 : (batPct >= 30) ? 2 : 1;
+    int on = (n == 1) ? 500 : 150;
+    for (int i = 0; i < n; i++) {
+      ledcWrite(MOTOR_PIN, voltsToDuty(PULSE_V)); delay(on);
+      ledcWrite(MOTOR_PIN, 0); delay(150);
+    }
+  }
+  playNote(F_MID, 150);
+
+  if (imuOK) {
+    levelCaptureAt = millis() + 3000;
+    Serial.println("[LEVEL]  Hold the cane in its normal position. Capturing level in 3 s (or press n).");
+  }
+  lastMotionTime = millis();
 }
 
 void loop() {
-  // --- Serial command: indoor/outdoor toggle ---
-  while (Serial.available()) {
-    char c = Serial.read();
-    if (c == 'i' || c == 'I') { indoorMode = true;  Serial.println("[MODE] Indoor  (top row / ceiling filtered)"); }
-    else if (c == 'o' || c == 'O') { indoorMode = false; Serial.println("[MODE] Outdoor (all rows active)"); }
-  }
+  handleSerial();
+  pollIMU();
 
-  // --- IMU (read + store; capture neutral pitch once) ---
-  if (imuOK && myIMU.wasReset()) {
-    myIMU.enableRotationVector(50);
-    myIMU.enableStabilityClassifier(500);
-  }
-  if (imuOK && myIMU.getSensorEvent() == true) {
-    uint8_t eventID = myIMU.getSensorEventID();
-    if (eventID == SENSOR_REPORTID_ROTATION_VECTOR) {
-      latestRoll  = (myIMU.getRoll()  * 180.0) / PI;
-      latestPitch = (myIMU.getPitch() * 180.0) / PI;
-      latestYaw   = (myIMU.getYaw()   * 180.0) / PI;
-      if (!neutralSet) { pitchNeutral = latestPitch; neutralSet = true; }
-    } else if (eventID == SENSOR_REPORTID_STABILITY_CLASSIFIER) {
-      latestStability = myIMU.getStabilityClassifier();
-      if (latestStability == 4) {            // In Motion
-        everMoved = true;
-        lastMotionTime = millis();
-        if (droppedMode) { droppedMode = false; Serial.println("[FALL] Cane picked up."); }
-      }
-    }
-  }
-
-  // --- Fall / drop locator ---
-#if ENABLE_FALL_DETECT
-  if (imuOK && everMoved && !droppedMode &&
-      latestStability == 1 && (millis() - lastMotionTime > DROP_STILL_MS)) {
-    droppedMode = true;
-    lastLocator = 0;   // beep immediately
-    Serial.println("[FALL] Cane appears dropped - locator active.");
-  }
-  if (droppedMode && (millis() - lastLocator > LOCATOR_INTERVAL)) {
-    locatorPattern();
-    lastLocator = millis();
-  }
-#endif
-
-  // --- ToF ---
   if (tofOK && myImager.isDataReady() && myImager.getRangingData(&measurementData)) {
-    tofFrames++;
-
-    int rowOffset = 0;
-#if ENABLE_TILT_COMP
-    if (neutralSet) {
-      float dev = latestPitch - pitchNeutral;
-      if (dev >  TILT_DEG) rowOffset = +1;
-      else if (dev < -TILT_DEG) rowOffset = -1;
-    }
-#endif
-    lastRowOffset = rowOffset;
-
-    int nearest = 999999;
-    int minHigh = 999999, minMid = 999999, minLow = 999999;
-
-    for (int i = 0; i < imageResolution; i++) {
-      uint8_t status = measurementData.target_status[i];
-      int16_t d = measurementData.distance_mm[i];
-      if ((status == 5 || status == 9) && d >= MIN_VALID_MM) {
-        int rawRow = i / imageWidth;
-        int row = TOF_UPSIDE_DOWN ? ((imageWidth - 1) - rawRow) : rawRow;
-        int effRow = constrain(row - rowOffset, 0, 3);
-        if (indoorMode && effRow == 0) continue;   // ceiling filter
-        if (d < nearest) nearest = d;
-        if (effRow == 0)      { if (d < minHigh) minHigh = d; }
-        else if (effRow == 3) { if (d < minLow)  minLow  = d; }
-        else                  { if (d < minMid)  minMid  = d; }
-      }
-    }
-
-    bool inRange = (nearest <= FAR_MM);
-
-    if (inRange) { if (presentCount < 1000) presentCount++; }
-    else presentCount = 0;
-    bool confirmed = (presentCount >= CONFIRM_FRAMES);
-
-    if (inRange && confirmed) {
-      bool highBlocked = (minHigh <= FAR_MM);
-      bool midBlocked  = (minMid  <= FAR_MM);
-      bool lowBlocked  = (minLow  <= FAR_MM);
-      updateLEDs(highBlocked, midBlocked, lowBlocked);
-
-      int clamped = constrain(nearest, NEAR_MM, FAR_MM);
-      if (smoothedDistance < 0) smoothedDistance = clamped;
-      else smoothedDistance = (EMA_ALPHA * clamped) + ((1.0 - EMA_ALPHA) * smoothedDistance);
-
-      int linearDuty = map((int)smoothedDistance, NEAR_MM, FAR_MM, 255, 0);
-      int motorDuty = (linearDuty * linearDuty) / 255;
-      setMotor(motorDuty);
-
-      // --- Size estimate: how many zones belong to the nearest target ---
-      int sizeZones = 0;
-      for (int i = 0; i < imageResolution; i++) {
-        uint8_t status = measurementData.target_status[i];
-        int16_t d = measurementData.distance_mm[i];
-        if ((status == 5 || status == 9) && d >= MIN_VALID_MM) {
-          int rawRow = i / imageWidth;
-          int row = TOF_UPSIDE_DOWN ? ((imageWidth - 1) - rawRow) : rawRow;
-          int effRow = constrain(row - rowOffset, 0, 3);
-          if (indoorMode && effRow == 0) continue;
-          if (abs((int)d - nearest) <= SIZE_TOL) sizeZones++;
-        }
-      }
-      int sizeClass = (sizeZones >= 6) ? 2 : (sizeZones >= 3) ? 1 : 0;  // 0 S, 1 M, 2 L
-      int beepLen = (sizeClass == 2) ? (BEEP_MS * 2)
-                  : (sizeClass == 1) ? ((BEEP_MS * 3) / 2) : BEEP_MS;
-
-      // Fast-approach
-      bool firedFast = false;
-#if ENABLE_FAST_APPROACH
-      unsigned long now = millis();
-      if (prevNearest > 0 && now > prevSpeedTime) {
-        long dt = (long)(now - prevSpeedTime);
-        long closing = ((long)prevNearest - nearest) * 1000L / dt;   // mm/s
-        if (closing > FAST_APPROACH_MMS && (now - lastFastAlert > FAST_ALERT_INTERVAL)) {
-          fastApproachBeep();
-          lastFastAlert = now;
-          firedFast = true;
-        }
-      }
-      prevNearest = nearest;
-      prevSpeedTime = now;
-#endif
-
-      // Height-band cue on band change (suppressed while dropped or just after a fast alert)
-      int nearestBand = 1; int best = minMid;
-      if (minHigh < best) { best = minHigh; nearestBand = 0; }
-      if (minLow  < best) { best = minLow;  nearestBand = 2; }
-      if (!firedFast && !droppedMode &&
-          nearestBand != lastBand && (millis() - lastBeepTime > MIN_BEEP_INTERVAL)) {
-        beepBand(nearestBand, beepLen);
-        lastBeepTime = millis();
-      }
-      lastBand = nearestBand;
-
-      Serial.print("[ToF] Dist: ");
-      Serial.print((int)smoothedDistance);
-      Serial.print("mm | [");
-      Serial.print(highBlocked ? "TOP" : "   ");
-      Serial.print("][");
-      Serial.print(midBlocked ? "MID" : "   ");
-      Serial.print("][");
-      Serial.print(lowBlocked ? "BOT" : "   ");
-      Serial.print("] | Tone: ");
-      Serial.print(nearestBand == 0 ? "HIGH" : nearestBand == 2 ? "LOW" : "MID");
-      Serial.print(" | Size: ");
-      Serial.print(sizeClass == 2 ? "L" : sizeClass == 1 ? "M" : "S");
-      Serial.print("("); Serial.print(sizeZones); Serial.print(")");
-      if (firedFast) Serial.print("  <<FAST APPROACH>>");
-      Serial.println();
-
-    } else {
-      smoothedDistance = -1;
-      setMotor(0);
-      updateLEDs(false, false, false);
-      lastBand = -1;
-      prevNearest = 0;
+    uint32_t t = micros();
+    processFrame(t);
+    if (verbose) {
+      Serial.print("[FRAME]  nearest ");
+      if (lastOb.found) { Serial.print(lastOb.dist); Serial.print(" mm "); Serial.print(ZONE_NAME[lastOb.zone]); }
+      else Serial.print("none");
+      Serial.print(" | tilt "); Serial.println(tiltDeg(), 1);
     }
   }
 
-  // --- Once-per-second status ---
-  if (millis() - lastReport > 1000) {
-    if (tofFrames == 0)
-      Serial.println("[ToF] NO FRAMES this second -> check IO7/IO8, LPn, I2C_RST, 3V3_SENS.");
-    else {
-      Serial.print("[ToF] frames/sec: "); Serial.print(tofFrames);
-      Serial.print(" | mode: "); Serial.print(indoorMode ? "INDOOR" : "OUTDOOR");
-      if (droppedMode) Serial.print(" | DROPPED");
-      Serial.println();
-    }
-    if (imuOK) {
-      Serial.print("[IMU] Pitch: "); Serial.print(latestPitch, 1);
-      Serial.print(" | Roll: ");     Serial.print(latestRoll, 1);
-      Serial.print(" | Yaw: ");      Serial.print(latestYaw, 1);
-      Serial.print(" (dev ");        Serial.print(latestPitch - pitchNeutral, 1);
-      Serial.print(", rowShift ");   Serial.print(lastRowOffset);
-      Serial.println(")");
-    } else {
-      Serial.println("[IMU] OFFLINE (imuOK == false)");
-    }
-    tofFrames = 0;
-    lastReport = millis();
-  }
+  updateMotor();
+  checkMotorCurrent();
+  printTimingIfReady();
 
-  delay(5);
+  unsigned long now = millis();
+  if (now - lastBatRead > 2000) {
+    lastBatRead = now;
+    readBattery();
+    if (gaugeOK && !batLowWarned && (batPct < BAT_LOW_PCT || vbat < BAT_LOW_V)) {
+      batLowWarned = true;
+      Serial.println("[BAT]    LOW BATTERY | charge soon");
+      runLogAdd();
+      playNote(F_LOW, 150); playNote(0, 100); playNote(F_LOW, 150);
+    }
+  }
+  if (now - lastBatLog > BAT_LOG_MS) { lastBatLog = now; printBattery(); }
+  if (now - lastRunLog > RUNLOG_MS)  { lastRunLog = now; runLogAdd(); }
+  if (now - lastStatus > STATUS_MS) { lastStatus = now; printStatus(); }
+
+  delay(2);
 }
