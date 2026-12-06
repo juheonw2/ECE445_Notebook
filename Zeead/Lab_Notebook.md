@@ -283,7 +283,7 @@ I first planned AVDD on VBAT, but VBAT was too far to route, so it goes to +3.3V
 
 On the schematic I had R16 wired to pin 8 instead of SDA, so I switched to net labels to make the connections clear. After the update from schematic, U8 was still on the PCB until I ticked "Delete footprints with no symbols". DRC and DFM were clean. I ordered this one from JLC myself with a framed stencil.
 
-## 11/?/2026, between 11/15 and 11/28 (DATE TO CONFIRM)
+## 11/19/2026
 
 **Objective.** Find out why the motor wouldn't run.
 
